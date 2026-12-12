@@ -8,11 +8,12 @@ Built in a pnpm monorepo: Next.js (web) + Express (API) + a shared contract
 package, on Supabase (Auth, Postgres + pgvector, Storage) and the Gemini
 free tier through the Vercel AI SDK.
 
-|                |                                                                                                                                                                                    |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web app**    | http://localhost:3000 (`pnpm dev`)                                                                                                                                                 |
-| **API**        | http://localhost:4000 (`/api/v1/*`)                                                                                                                                                |
-| **Hosted URL** | _not deployed from this environment_ — the web app builds for Vercel (`apps/web`), the API is a plain Node server (Fly.io / Railway / a container). See [Running it](#running-it). |
+|                |                                                                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hosted URL** | **https://virallens-assignment-tau.vercel.app/** — the web app and the API on one origin (`/api/v1/*` is rewritten to the API service) |
+| **Web app**    | http://localhost:3000 (`pnpm dev`)                                                                                                     |
+| **API**        | http://localhost:4000 (`/api/v1/*`)                                                                                                    |
+| **Build**      | one Vercel project, two services (`web` + `api`) — see [Deployment](#deployment-vercel)                                                |
 
 ---
 
@@ -32,6 +33,47 @@ free tier through the Vercel AI SDK.
 - **Deletion that really deletes** — remove a document and its file, its
   versions, its chunks, its embeddings and its citations are gone; the
   answers that quoted it are redacted in place.
+
+---
+
+## The prompt used
+
+The brief this build was made from, verbatim:
+
+```text
+build the ViralLens take-home: a chat-with-your-documents app with RAG, built from scratch (no templates).
+
+stack: pnpm monorepo. Next.js + Tailwind + shadcn (with AI Elements) for web, Express + TypeScript for api, Vercel AI SDK with the google provider (free gemini models), Supabase for auth, db (pgvector) and storage.
+
+3 screens:
+1. chat: streaming chat with a model picker (AI Elements model selector, list comes from the server allowlist), inline citations, sources panel, scope selector for which docs to search
+2. documents: upload + manage docs, live processing progress, upload new version, delete, doc overview with suggested questions
+3. usage: tokens, requests per model, storage, and free tier headroom
+
+must-haves:
+- answers only from retrieved chunks, with citations. if nothing relevant is found, say so and don't call the llm
+- every user's data is private (RLS on every table, per-user storage paths)
+- new version of a doc replaces the old one, old chunks never get retrieved
+- handle long PDFs with tables (parse pages with gemini, never split a table mid-row, hybrid vector + full text search)
+- treat doc text as untrusted (prompt injection)
+- delete is a hard delete, and answers that cited it are redacted
+
+work phase by phase, commit after each phase, write tests for isolation, delete and versioning. add AGENTS.md, README (decisions, tradeoffs, risks) and docs/ai-log.md. never commit secrets.
+```
+
+How the brief maps onto the build:
+
+| From the brief                                                          | Where it lives                                                                |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Chat: model picker, inline citations, sources panel, scope selector     | `apps/web/components/chat/`, `apps/web/components/ai-elements/`               |
+| Documents: progress, new version, delete, overview, suggested questions | `apps/web/components/documents/`, `apps/api/src/routes/documents.ts`          |
+| Usage: tokens, requests per model, storage, free-tier headroom          | `apps/web/components/usage/usage-view.tsx`, `apps/api/src/routes/usage.ts`    |
+| Answers only from retrieved chunks, no LLM call when nothing fits       | `apps/api/src/lib/retrieval.ts` (the gate), `apps/api/src/routes/chat.ts`     |
+| RLS on every table, per-user storage paths                              | `supabase/migrations/*.sql`, `apps/api/src/middleware/auth.ts`                |
+| A new version replaces the old one, old chunks never retrieved          | `supabase/migrations/20261212090004_finalize_version.sql`, `lib/ingestion.ts` |
+| Long PDFs with tables, hybrid vector + full-text search                 | `lib/parse.ts`, `lib/chunker.ts`, `20261212090001_match_chunks.sql`           |
+| Document text is untrusted                                              | `lib/chat-prompt.ts` (fenced context), `lib/parse.ts` (injection flags)       |
+| Hard delete, answers redacted                                           | `lib/deletion.ts`, `apps/api/test/deletion.test.ts`                           |
 
 ---
 
@@ -74,6 +116,49 @@ supabase db push            # if your account has access to the project
 > `supabase_migrations.schema_migrations` by hand, which keeps a later
 > `supabase db push` idempotent. The SQL files themselves are unchanged and
 > work with the CLI. See `docs/ai-log.md`.
+
+### Deployment (Vercel)
+
+**Live:** https://virallens-assignment-tau.vercel.app/
+
+The project is deployed as **one Vercel project with two services**
+(`vercel.json`):
+
+| Service | Root       | What it is                                                      |
+| ------- | ---------- | --------------------------------------------------------------- |
+| `web`   | `apps/web` | the Next.js app — SSR, the three screens, the auth pages        |
+| `api`   | `apps/api` | the Express API — chat, documents, conversations, models, usage |
+
+`/api/(.*)` is rewritten to the `api` service and everything else to `web`,
+so the browser talks to **one origin**: `NEXT_PUBLIC_API_URL` can stay empty
+and there is no cross-origin hop in production. The API also adds the
+Vercel URL of the deployment to its CORS allowlist, so a preview deployment
+can call the production API.
+
+**Environment variables** — set them on the project (they then reach both
+services) or per service:
+
+| Variable                                        | web | api | Value                                      |
+| ----------------------------------------------- | :-: | :-: | ------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`                      |  ✓  |     | `https://<project-ref>.supabase.co`        |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`          |  ✓  |     | the browser-safe key                       |
+| `SUPABASE_URL`                                  |     |  ✓  | the same project URL                       |
+| `SUPABASE_PUBLISHABLE_KEY`                      |     |  ✓  | the browser-safe key                       |
+| `SUPABASE_SERVICE_ROLE_KEY`                     |     |  ✓  | **API only** — never on the web service    |
+| `GOOGLE_GENERATIVE_AI_API_KEY`                  |     |  ✓  | the Gemini key                             |
+| `WEB_ORIGIN`                                    |     |  ✓  | `https://<your-vercel-domain>`             |
+| `EMBED_MODEL` / `EMBED_DIMS`                    |     |  ✓  | `gemini-embedding-001` / `768`             |
+| `CHAT_MODELS` / `REWRITE_MODEL` / `PARSE_MODEL` |     |  ✓  | optional — empty means "the whole catalog" |
+
+> The **web** service must never see `SUPABASE_SERVICE_ROLE_KEY` or
+> `GOOGLE_GENERATIVE_AI_API_KEY`: the service-role key bypasses RLS by
+> design. The API parses its environment at boot and refuses to start when
+> something is missing, so a misconfigured service fails immediately instead
+> of on the first request.
+
+**Build commands** (both services): `pnpm --filter @virallens/shared build
+&& pnpm build` — the shared package has to be compiled before the apps
+import it from `dist/`.
 
 ---
 
@@ -312,7 +397,11 @@ whole story, from the scaffold to the evaluation set.
   10/10).
 - `supabase db push` does not work from this environment (see
   [Database](#database)).
-- There is no deployment manifest: the web app builds for Vercel, the API is
-  a plain Node server, but neither was deployed from this environment, so
-  there is no hosted URL to link to.
-# virallens-assignment
+- **The hosted API is a serverless function, so the ingestion worker does
+  not run there.** The worker is a polling loop inside the API process, and
+  Vercel freezes the process between requests (the `process.env.VERCEL`
+  guard in `apps/api/src/index.ts`), so a document uploaded to the hosted
+  app stays `queued` until a long-lived API process — the local one, a
+  container, or a cron that runs the worker — picks the job up. The
+  documents screen shows the queue state honestly; the fix is a worker, not
+  a UI change.
