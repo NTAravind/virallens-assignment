@@ -467,3 +467,57 @@ grow a column that could hold a prompt or an answer.
 **How caught:** by design — the test asserts that the row has no `prompt`,
 `content`, `text` or `answer` column, and the endpoint only ever selects
 `kind, model_id, input_tokens, output_tokens, status, created_at`.
+
+## Phase 8 — the evaluation set and the last polish
+
+### The SSR check was wrong, not the page
+
+The check that renders the three screens server-side sent the session cookie
+base64-encoded. The pages came back with 200 but without a single marker of
+their content — the shell rendered, the screen did not.
+**How caught:** the check printed `status=200 markers=[]`, which reads like a
+broken page. The raw HTML showed the _login_ UI inside the shell.
+**Fix:** this version of `@supabase/ssr` stores the session JSON as it is;
+the cookie is `sb-<ref>-auth-token={"access_token":…}`. With the raw cookie
+all three screens render their content, and the anonymous request still
+redirects to the login. The lesson: a check that fails has to be read before
+the code it checks is blamed.
+
+### `toUIMessageStream` takes a function for the message metadata
+
+The context indicator needs the token counts of the answer. The obvious call
+is `toUIMessageStream({ messageMetadata: { usage } })`, but the option is a
+**function** that is called on the `start` and the `finish` part — the usage
+only exists on the `finish` part.
+**How caught:** `tsc --noEmit` — the type is
+`messageMetadata?: (options: { part: TextStreamPart<ToolSet> }) => …`.
+A second surprise: `reasoningTokens` is not a top-level field of
+`LanguageModelUsage`, it lives in `outputTokenDetails.reasoningTokens`.
+
+### The registry's Context component prices the call — and we do not
+
+The AI Elements `Context` component imports `tokenlens` to turn the usage
+into a dollar amount. The free tier has no price, and a pricing lookup is an
+external call the app should not make. The component was rewritten without
+it: the tokens are shown, the cost is not. The base-ui fixes from phase 6
+apply as well (`render` instead of `asChild`, no `openDelay`/`closeDelay`).
+
+### The evaluation set is a pure function, so it can be tested without a provider
+
+The golden set is scored by `scoreEvalCase`/`scoreEvalSet` — pure functions
+in the shared package. They are unit-tested (a hallucinated citation fails
+the case, a refusal with a model call fails the case, a refused answer with
+sources fails the case), and the harness can re-score a **recorded** run
+offline (`pnpm eval -- --score run.json`), so a run can be inspected without
+spending the free tier's quota again.
+
+### The live evaluation could not be run — the daily quota was gone
+
+The harness itself is verified end-to-end (it creates a user, uploads the
+corpus, waits for the ingestion and cleans up), but the run stops at the
+parser: the free tier allows 20 generate-content requests per day and the
+key had used them. The error is now the app's own message ("the free tier's
+daily quota is used up — the document can be retried after the quota
+resets"), which is exactly what the harness should print when the provider
+is exhausted. The live run has to be repeated after the quota resets; the
+set, the harness and the scoring are in place for that.

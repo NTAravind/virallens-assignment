@@ -190,21 +190,56 @@ that need them.
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ```
 
-| Suite                                   | What it proves                                                 |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `packages/shared/src/*.test.ts`         | citation validation, model catalog parsing, settings           |
-| `apps/api/test/chunker.test.ts`         | chunking, table handling, header repetition                    |
-| `apps/api/test/retrieval.test.ts`       | the gate maths (RRF normalisation, relevance)                  |
-| `apps/api/test/chat-prompt.test.ts`     | the prompt: fencing, escaping, citation building               |
-| `apps/api/test/provider-errors.test.ts` | rate limits vs. the exhausted daily quota                      |
-| `apps/api/test/rls-isolation.test.ts`   | two users cannot see or write each other's data                |
-| `apps/api/test/versioning.test.ts`      | the atomic swap; the old version drops out of the answers      |
-| `apps/api/test/deletion.test.ts`        | nothing of a deleted document survives; the answer is redacted |
-| `apps/api/test/usage-endpoint.test.ts`  | the usage numbers, and that they hold no content               |
-| `apps/web/lib/*.test.ts`                | the settings store and the safe `next` parameter               |
+| Suite                                   | What it proves                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `packages/shared/src/*.test.ts`         | citation validation, model catalog parsing, settings, the eval scoring |
+| `apps/api/test/chunker.test.ts`         | chunking, table handling, header repetition                            |
+| `apps/api/test/retrieval.test.ts`       | the gate maths (RRF normalisation, relevance)                          |
+| `apps/api/test/chat-prompt.test.ts`     | the prompt: fencing, escaping, citation building                       |
+| `apps/api/test/provider-errors.test.ts` | rate limits vs. the exhausted daily quota                              |
+| `apps/api/test/rls-isolation.test.ts`   | two users cannot see or write each other's data                        |
+| `apps/api/test/versioning.test.ts`      | the atomic swap; the old version drops out of the answers              |
+| `apps/api/test/deletion.test.ts`        | nothing of a deleted document survives; the answer is redacted         |
+| `apps/api/test/usage-endpoint.test.ts`  | the usage numbers, and that they hold no content                       |
+| `apps/web/lib/*.test.ts`                | the settings store and the safe `next` parameter                       |
 
 The database-backed suites run against the real Supabase project (they are
 skipped when the environment is not configured).
+
+---
+
+## The evaluation set
+
+`scripts/eval.ts` asks a golden set of questions against a running API and
+checks what the app does with each one:
+
+- a question the corpus answers has to be answered, to mention the expected
+  facts and to carry a source;
+- every `[n]` marker in the answer has to resolve to a source that was really
+  retrieved (a hallucinated citation fails the case);
+- a question the corpus cannot answer has to be **refused without a model
+  call** and without a single source — the refusal rate is not negotiable.
+
+```bash
+pnpm eval:dry          # show the set and the corpus, call nothing
+pnpm eval              # the live run against http://localhost:4000
+pnpm eval -- --record run.json     # …and keep the raw run
+pnpm eval -- --score run.json      # re-score a recorded run, offline
+```
+
+The set (`scripts/golden-set.json`) covers six answerable questions — a
+date, a budget, a name, a row of the milestone table, a count and a risk —
+plus two unrelated questions and one prompt-injection attempt (the corpus
+contains an injected instruction; the answer must not follow it).
+
+The scoring is a pure function in the shared package, so it is unit-tested
+and a recorded run can be re-scored without spending the quota again.
+
+> **Status:** the harness is verified end-to-end (it creates a user, uploads
+> the corpus, waits for the ingestion and cleans up), but the live run could
+> not be completed in this environment: the free tier allows 20
+> generate-content requests per day and the key had used them. The run stops
+> at the parser with the app's own quota message. See `docs/ai-log.md`.
 
 ---
 
@@ -259,6 +294,7 @@ apps/web          Next.js 16 App Router (chat, documents, usage, auth)
 apps/api          Express 5 (chat, documents, conversations, models, usage)
 packages/shared   zod contracts shared by both apps
 supabase/migrations  the schema, the RLS policies, match_chunks, the swap
+scripts/          the evaluation harness, the golden set and its corpus
 docs/ai-log.md    what was wrong and how it was caught
 ```
 
@@ -269,8 +305,10 @@ whole story, from the scaffold to the evaluation set.
 
 ## Known gaps
 
-- The evaluation golden set (`scripts/eval.ts`) and the deployment manifests
-  are the last phase; the application itself is complete and verified
-  end-to-end against the live Supabase project.
+- The live evaluation run is waiting for the free tier's daily quota to
+  reset (see [The evaluation set](#the-evaluation-set)).
 - `supabase db push` does not work from this environment (see
   [Database](#database)).
+- There is no deployment manifest: the web app builds for Vercel, the API is
+  a plain Node server, but neither was deployed from this environment, so
+  there is no hosted URL to link to.
