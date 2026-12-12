@@ -21,9 +21,21 @@ export function createApp() {
 
   // CORS locked to the web origin (spec section 7) — no other site may call
   // this API with a user's browser credentials.
+  const allowedOrigins = new Set(
+    [
+      env.WEB_ORIGIN,
+      process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+      process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : null,
+    ].filter((value): value is string => Boolean(value)),
+  )
+
   app.use(
     cors({
-      origin: env.WEB_ORIGIN,
+      origin: (origin, callback) => {
+        callback(null, !origin || allowedOrigins.has(origin))
+      },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   )

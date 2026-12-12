@@ -7,7 +7,7 @@ import type { UIMessage } from 'ai'
 import { apiFetch } from './api'
 import { createClient } from '@/lib/supabase/client'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ''
 
 /**
  * A fetch that attaches the caller's access token.

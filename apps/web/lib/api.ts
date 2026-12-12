@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? ''
 
 /**
  * Calls the Express API with the caller's current access token attached.
