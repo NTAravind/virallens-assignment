@@ -2,8 +2,8 @@
  * Shared contracts between apps/web and apps/api.
  *
  * Everything the browser and the API must agree on lives here:
- * zod request/response schemas, the model catalog, and the typed
- * UI message data-part shapes used by the chat stream.
+ * zod request/response schemas, the provider-derived model catalog, and the
+ * typed UI message data-part shapes used by the chat stream.
  */
 
 export const APP_NAME = 'Chat With Your Documents'
@@ -15,6 +15,26 @@ export {
   streamDataPartNameSchema,
 } from './data-parts.js'
 
-/** Model catalog (server-side allowlist built from CHAT_MODELS). */
-export type { ModelCatalogEntry, ModelCatalog } from './models.js'
-export { modelCatalogEntrySchema } from './models.js'
+/** Model catalog, fetched from the Gemini provider (never from the DB). */
+export type { ModelCatalog, ModelCatalogEntry } from './models.js'
+export {
+  RPD_SOFT_LIMIT,
+  defaultChatModel,
+  geminiModelListSchema,
+  modelCatalogEntrySchema,
+  modelCatalogSchema,
+  normalizeModelId,
+  parseModelCatalog,
+} from './models.js'
+
+/** Parser/rewrite model settings (kept in the browser, sent per request). */
+export type {
+  AiSettings,
+  AiSettingsDefaults,
+  ModelsResponse,
+} from './settings.js'
+export {
+  aiSettingsDefaultsSchema,
+  aiSettingsSchema,
+  modelsResponseSchema,
+} from './settings.js'
