@@ -18,6 +18,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarRail,
   SidebarSeparator,
 } from '@/components/ui/sidebar'
 
@@ -44,7 +45,7 @@ export function AppSidebar({ user, conversations }: AppSidebarProps) {
     <Sidebar collapsible="offcanvas">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-1 py-1.5">
-          <span className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-md text-xs font-bold">
+          <span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-bold">
             V
           </span>
           <span className="text-sm font-semibold tracking-tight">
@@ -86,16 +87,15 @@ export function AppSidebar({ user, conversations }: AppSidebarProps) {
       </SidebarContent>
 
       <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <div className="flex items-center gap-1 px-1">
-              <ThemeToggle />
-              <SettingsButton />
-              {user}
-            </div>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <div className="flex items-center gap-1">
+          {user}
+          <div className="flex shrink-0 items-center gap-0.5">
+            <SettingsButton />
+            <ThemeToggle />
+          </div>
+        </div>
       </SidebarFooter>
+      <SidebarRail />
     </Sidebar>
   )
 }

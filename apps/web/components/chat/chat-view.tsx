@@ -246,10 +246,10 @@ export function ChatView() {
           {messages.length === 0 ? (
             <ConversationEmptyState>
               <div className="space-y-1">
-                <h3 className="text-sm font-medium">
+                <h3 className="text-sm font-medium text-balance">
                   Ask your documents anything
                 </h3>
-                <p className="text-muted-foreground text-sm">
+                <p className="text-muted-foreground text-sm text-pretty">
                   {documents.length === 0
                     ? 'Upload a document first — the answers are grounded in what you upload.'
                     : 'The answer is grounded in your documents and cites the page it came from.'}

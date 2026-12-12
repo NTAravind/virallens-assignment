@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { ConversationSummary } from '@virallens/shared'
 import { MessageSquareIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import {
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
@@ -55,13 +55,13 @@ export function ConversationList() {
         <SidebarMenuItem>
           <SidebarMenuButton onClick={() => router.push('/chat')}>
             <PlusIcon className="size-4" />
-            New chat
+            <span>New chat</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
 
       {loaded && conversations.length === 0 ? (
-        <p className="text-muted-foreground px-2 pt-1 text-xs">
+        <p className="text-muted-foreground px-2 py-1.5 text-xs">
           No conversations yet.
         </p>
       ) : null}
@@ -78,15 +78,14 @@ export function ConversationList() {
               <MessageSquareIcon className="size-4 shrink-0" />
               <span className="truncate text-left">{conversation.title}</span>
             </SidebarMenuButton>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <SidebarMenuAction
+              showOnHover
               aria-label={`Delete ${conversation.title}`}
-              className="text-muted-foreground hover:text-destructive absolute right-1 opacity-0 transition-opacity group-hover/menu-item:opacity-100 focus-visible:opacity-100"
+              className="text-muted-foreground hover:text-destructive"
               onClick={() => void remove(conversation.id)}
             >
               <Trash2Icon className="size-3.5" />
-            </Button>
+            </SidebarMenuAction>
           </SidebarMenuItem>
         ))}
       </SidebarMenu>

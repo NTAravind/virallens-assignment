@@ -13,7 +13,7 @@ export async function UserSection() {
     return (
       <Link
         href="/login"
-        className="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline"
+        className="text-muted-foreground hover:text-foreground min-w-0 flex-1 truncate px-2 text-sm underline-offset-4 hover:underline"
       >
         Sign in
       </Link>

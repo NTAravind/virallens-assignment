@@ -28,10 +28,12 @@ async function UsageContent() {
   await requireUser()
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Usage</h1>
-        <p className="text-muted-foreground text-sm">
+        <h1 className="text-xl font-semibold tracking-tight text-balance">
+          Usage
+        </h1>
+        <p className="text-muted-foreground text-sm text-pretty">
           The requests you made and the tokens they cost. Only the numbers are
           stored — never a question or an answer.
         </p>

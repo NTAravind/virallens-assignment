@@ -61,8 +61,11 @@ describe('relevanceOf', () => {
 
   it('takes the stronger of the two signals', () => {
     expect(relevanceOf({ vector_distance: 0.5, fts_rank: 0.1 })).toBeCloseTo(
-      0.75,
+      0.875,
       10,
+    )
+    expect(relevanceOf({ vector_distance: 0.9, fts_rank: 0.1 })).toBe(
+      TEXT_MATCH_RELEVANCE,
     )
   })
 
@@ -71,10 +74,12 @@ describe('relevanceOf', () => {
   })
 
   it('separates an answered question from an unrelated one', () => {
-    // Measured with gemini-embedding-001 on the test document.
+    // Measured with gemini-embedding-001 on the test document (L2 distance on unit vectors).
     const answered = relevanceOf({ vector_distance: 0.527, fts_rank: 0.4 })
+    const paraphrased = relevanceOf({ vector_distance: 0.825, fts_rank: null })
     const unrelated = relevanceOf({ vector_distance: 1.044, fts_rank: null })
     expect(answered).toBeGreaterThan(0.6)
+    expect(paraphrased).toBeGreaterThan(0.6)
     expect(unrelated).toBeLessThan(0.6)
   })
 })

@@ -63,7 +63,7 @@ function CitationBadge({ citation }: { citation: CitationDataPart }) {
           render={
             <Badge
               variant="secondary"
-              className="mx-0.5 h-4 min-w-4 px-1 text-[10px] leading-none"
+              className="mx-0.5 h-4 min-w-4 px-1 text-[10px] leading-none tabular-nums"
             >
               {citation.marker}
             </Badge>

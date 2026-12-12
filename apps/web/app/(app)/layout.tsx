@@ -30,7 +30,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <SidebarProvider>
         <AppSidebar
           user={
-            <Suspense fallback={<Skeleton className="h-9 w-full" />}>
+            <Suspense
+              fallback={<Skeleton className="h-8 min-w-0 flex-1 rounded-md" />}
+            >
               <UserSection />
             </Suspense>
           }

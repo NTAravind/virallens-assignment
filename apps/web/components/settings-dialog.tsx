@@ -61,7 +61,7 @@ function SettingsForm({ onDone }: { onDone: () => void }) {
     <SelectItem key={model.id} value={model.id} label={model.label}>
       <span className="flex flex-col">
         <span>{model.label}</span>
-        <span className="text-muted-foreground text-xs">
+        <span className="text-muted-foreground text-xs tabular-nums">
           {Math.round(model.contextWindow / 1024)}k context ·{' '}
           {Math.round(model.maxOutputTokens / 1024)}k max output
         </span>
@@ -129,7 +129,7 @@ function SettingsForm({ onDone }: { onDone: () => void }) {
               </span>{' '}
               {defaults?.embedModel ?? '—'}
             </p>
-            <p className="mt-1">
+            <p className="mt-1 tabular-nums">
               <span className="text-foreground font-medium">
                 Retrieval gate:
               </span>{' '}

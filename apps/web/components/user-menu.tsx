@@ -35,17 +35,22 @@ export function UserMenu({ email }: { email: string | null }) {
         render={
           <Button
             variant="ghost"
-            className="w-full justify-start gap-2"
+            className="h-8 min-w-0 flex-1 shrink justify-start gap-2 px-2"
             disabled={pending}
           />
         }
       >
-        <Avatar className="size-6">
+        <Avatar className="size-6 shrink-0">
           <AvatarFallback className="text-xs">{initial}</AvatarFallback>
         </Avatar>
         <span className="truncate text-sm">{email ?? 'Signed in'}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="start" className="w-56">
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        className="w-56"
+      >
         <DropdownMenuLabel className="text-muted-foreground truncate text-xs font-normal">
           {email ?? 'Signed in'}
         </DropdownMenuLabel>

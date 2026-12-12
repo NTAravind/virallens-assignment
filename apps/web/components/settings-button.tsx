@@ -29,7 +29,7 @@ export function SettingsButton() {
         >
           <SettingsIcon className="size-4" />
         </TooltipTrigger>
-        <TooltipContent side="right">AI settings</TooltipContent>
+        <TooltipContent side="top">AI settings</TooltipContent>
       </Tooltip>
       <SettingsDialog open={open} onOpenChange={setOpen} />
     </>

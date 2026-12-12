@@ -65,10 +65,11 @@ export function normalizeRrfScore(rawScore: number): number {
  *
  * Two signals:
  *
- * * the **vector** similarity, `1 - distance / 2` (cosine distance is 0 for
- *   identical vectors and 2 for opposite ones). Measured with
- *   `gemini-embedding-001`: a question that the chunk answers scores ≈ 0.74,
- *   an unrelated question ≈ 0.48 — the gap the gate uses.
+ * * the **vector** similarity, `1 - d² / 2` — `match_chunks` uses pgvector's
+ *   `<->` (L2 distance) over unit vectors, where `||u - v||² = 2(1 - cos θ)`,
+ *   so `1 - d² / 2` recovers the exact cosine similarity `cos θ`. Measured
+ *   with `gemini-embedding-001`: a question that the chunk answers scores
+ *   ≈ 0.65–0.86, an unrelated question ≈ 0.45 — the gap the gate uses.
  * * the **full-text** match: the query terms occur in the chunk. That is
  *   strong evidence (an exact number or name), so it counts as 0.75 — but it
  *   is not enough on its own to reach 1.0, because a single common word can
@@ -83,7 +84,10 @@ export function relevanceOf(chunk: {
   const similarity =
     chunk.vector_distance === null
       ? 0
-      : Math.max(0, Math.min(1, 1 - chunk.vector_distance / 2))
+      : Math.max(
+          0,
+          Math.min(1, 1 - Math.max(0, chunk.vector_distance) ** 2 / 2),
+        )
   const textMatch = (chunk.fts_rank ?? 0) > 0 ? TEXT_MATCH_RELEVANCE : 0
   return Math.max(similarity, textMatch)
 }

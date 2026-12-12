@@ -109,11 +109,11 @@ export function UsageView() {
               {usage.days.map((day) => (
                 <div
                   key={day.date}
-                  className="group relative flex flex-1 flex-col justify-end"
+                  className="group relative flex h-full flex-1 flex-col justify-end"
                   title={`${day.date}: ${day.events} requests, ${day.refused} refused`}
                 >
                   <div
-                    className="bg-primary/80 w-full rounded-t"
+                    className="bg-primary/80 hover:bg-primary w-full rounded-t transition-[background-color] duration-150"
                     style={{
                       height: `${Math.max(4, (day.events / maxEvents) * 100)}%`,
                     }}
@@ -140,7 +140,7 @@ export function UsageView() {
                   className="flex items-center justify-between gap-4 text-sm"
                 >
                   <span className="truncate font-medium">{model.modelId}</span>
-                  <span className="text-muted-foreground shrink-0">
+                  <span className="text-muted-foreground shrink-0 tabular-nums">
                     {model.events} requests · {formatTokens(model.inputTokens)}{' '}
                     in · {formatTokens(model.outputTokens)} out
                   </span>
@@ -171,8 +171,12 @@ function StatCard({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-2xl font-semibold tracking-tight">{value}</p>
-        <p className="text-muted-foreground mt-1 text-xs">{hint}</p>
+        <p className="text-2xl font-semibold tracking-tight tabular-nums">
+          {value}
+        </p>
+        <p className="text-muted-foreground mt-1 text-xs text-pretty tabular-nums">
+          {hint}
+        </p>
       </CardContent>
     </Card>
   )

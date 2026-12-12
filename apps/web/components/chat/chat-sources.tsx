@@ -32,7 +32,7 @@ export function ChatSources({ citations }: { citations: CitationDataPart[] }) {
               <span className="block font-medium">
                 {citation.marker}. {citation.documentTitle}
               </span>
-              <span className="text-muted-foreground block text-xs">
+              <span className="text-muted-foreground block text-xs tabular-nums">
                 {citation.pageStart === citation.pageEnd
                   ? `page ${citation.pageStart}`
                   : `pages ${citation.pageStart}-${citation.pageEnd}`}
