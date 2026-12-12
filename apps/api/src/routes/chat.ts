@@ -331,7 +331,27 @@ chatRouter.post('/chat', requireAuth, async (req, res, next) => {
           },
         })
 
-        writer.merge(result.toUIMessageStream({ sendReasoning: false }))
+        writer.merge(
+          result.toUIMessageStream({
+            sendReasoning: false,
+            // The numbers of the call travel with the message: the chat
+            // screen shows them in the context indicator. Never the prompt
+            // and never the answer.
+            messageMetadata: ({ part }) =>
+              part.type === 'finish'
+                ? {
+                    usage: {
+                      inputTokens: part.totalUsage.inputTokens,
+                      outputTokens: part.totalUsage.outputTokens,
+                      totalTokens: part.totalUsage.totalTokens,
+                      reasoningTokens:
+                        part.totalUsage.outputTokenDetails.reasoningTokens,
+                    },
+                    modelId: chatModel,
+                  }
+                : undefined,
+          }),
+        )
 
         // Persist once the answer is complete.
         let usage

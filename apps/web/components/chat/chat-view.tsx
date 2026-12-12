@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, type UIMessage } from 'ai'
 import type {
+  ChatMessageMetadata,
   ChatStatusDataPart,
   CitationDataPart,
   DocumentSummary,
@@ -23,6 +24,12 @@ import {
   MessageContent,
 } from '@/components/ai-elements/message'
 import { ModelSelector } from '@/components/ai-elements/model-selector'
+import {
+  Context,
+  ContextContent,
+  ContextTrigger,
+  ContextUsage,
+} from '@/components/ai-elements/context'
 import {
   PromptInput,
   PromptInputBody,
@@ -77,7 +84,7 @@ export function ChatView() {
   const searchParams = useSearchParams()
   const paramId = searchParams.get('conversation')
   const deepLinkQuestion = searchParams.get('q')
-  const { defaults, settings } = useAiSettings()
+  const { defaults, settings, catalog } = useAiSettings()
 
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [modelId, setModelId] = useState<string | null>(null)
@@ -198,13 +205,40 @@ export function ChatView() {
   const liveStatus =
     status === 'streaming' && lastMessage ? statusOf(lastMessage) : null
 
+  // The context indicator: the tokens of the last answer against the
+  // context window of the model that produced it.
+  const activeModelId = modelId ?? defaults?.chatModel ?? undefined
+  const activeModel = catalog.find((model) => model.id === activeModelId)
+  const lastAssistant = [...messages]
+    .reverse()
+    .find((message) => message.role === 'assistant')
+  const metadata = lastAssistant?.metadata as ChatMessageMetadata | undefined
+  const usage = metadata?.usage
+  const usedTokens = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0)
+  const maxTokens = activeModel?.contextWindow ?? 0
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
         <p className="text-muted-foreground truncate text-sm">
           Answers come only from your documents, with citations.
         </p>
-        <ModelSelector value={modelId ?? undefined} onChange={setModelId} />
+        <div className="flex items-center gap-1">
+          {usage && maxTokens > 0 ? (
+            <Context
+              usedTokens={usedTokens}
+              maxTokens={maxTokens}
+              usage={usage}
+              modelId={activeModelId}
+            >
+              <ContextTrigger />
+              <ContextContent>
+                <ContextUsage />
+              </ContextContent>
+            </Context>
+          ) : null}
+          <ModelSelector value={modelId ?? undefined} onChange={setModelId} />
+        </div>
       </div>
 
       <Conversation className="min-h-0 flex-1">
