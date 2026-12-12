@@ -252,7 +252,12 @@ export function ChatView() {
                     </MessageContent>
                   </Message>
                 ) : null}
-                {isAssistant ? <ChatSources citations={citations} /> : null}
+                {/* The sources only belong to an answer: when the model call
+                    failed, the citations were retrieved but nothing was
+                    written, so no source panel is shown. */}
+                {isAssistant && text ? (
+                  <ChatSources citations={citations} />
+                ) : null}
                 {isAssistant && message.id === lastMessage?.id ? (
                   <MessageActions>
                     <MessageAction

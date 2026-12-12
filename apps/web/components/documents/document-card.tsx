@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import type { DocumentStatus, DocumentSummary } from '@virallens/shared'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import { DocumentActions } from '@/components/documents/document-actions'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -42,7 +43,17 @@ function formatSize(bytes: number): string {
  * One document in the list: its ingestion state, the parser's overview and
  * the questions the document can answer.
  */
-export function DocumentCard({ document }: { document: DocumentSummary }) {
+export function DocumentCard({
+  document,
+  onReplace,
+  onDelete,
+  busy = false,
+}: {
+  document: DocumentSummary
+  onReplace: (documentId: string, file: File) => void
+  onDelete: (documentId: string) => void
+  busy?: boolean
+}) {
   const router = useRouter()
   const pending = document.status !== 'ready' && document.status !== 'failed'
 
@@ -120,6 +131,13 @@ export function DocumentCard({ document }: { document: DocumentSummary }) {
             ))}
           </Suggestions>
         ) : null}
+
+        <DocumentActions
+          document={document}
+          busy={busy}
+          onReplace={(file) => onReplace(document.id, file)}
+          onDelete={() => onDelete(document.id)}
+        />
       </CardContent>
     </Card>
   )

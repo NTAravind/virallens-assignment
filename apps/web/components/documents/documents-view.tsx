@@ -5,7 +5,12 @@ import type { DocumentSummary } from '@virallens/shared'
 import { DocumentCard } from '@/components/documents/document-card'
 import { UploadZone } from '@/components/documents/upload-zone'
 import { Skeleton } from '@/components/ui/skeleton'
-import { listDocuments } from '@/lib/documents'
+import {
+  deleteDocument,
+  listDocuments,
+  uploadDocumentVersion,
+} from '@/lib/documents'
+import { useAiSettings } from '@/components/ai-settings-provider'
 
 /** How often the list is refreshed while a document is still ingesting. */
 const POLL_INTERVAL_MS = 3_000
@@ -15,9 +20,11 @@ const POLL_INTERVAL_MS = 3_000
  * (parsing / embedding) and stops as soon as everything is ready or failed.
  */
 export function DocumentsView() {
+  const { settings } = useAiSettings()
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
 
   const load = useCallback(async (): Promise<DocumentSummary[]> => {
     const { documents: loaded, error: loadError } = await listDocuments()
@@ -35,6 +42,43 @@ export function DocumentsView() {
   const hasPending = documents.some(
     (document) => document.status !== 'ready' && document.status !== 'failed',
   )
+
+  /** Upload a new version of a document (R3). */
+  const replace = useCallback(
+    async (documentId: string, file: File) => {
+      setBusyId(documentId)
+      const { document, error: replaceError } = await uploadDocumentVersion(
+        documentId,
+        file,
+        { parseModel: settings?.parseModel },
+      )
+      setBusyId(null)
+      if (replaceError) {
+        setError(replaceError)
+        return
+      }
+      setError(null)
+      if (document) {
+        setDocuments((current) =>
+          current.map((item) => (item.id === documentId ? document : item)),
+        )
+      }
+    },
+    [settings?.parseModel],
+  )
+
+  /** Delete a document and redact the answers that quoted it (R6). */
+  const remove = useCallback(async (documentId: string) => {
+    setBusyId(documentId)
+    const { error: deleteError } = await deleteDocument(documentId)
+    setBusyId(null)
+    if (deleteError) {
+      setError(deleteError)
+      return
+    }
+    setError(null)
+    setDocuments((current) => current.filter((item) => item.id !== documentId))
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -96,7 +140,13 @@ export function DocumentsView() {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {documents.map((document) => (
-            <DocumentCard key={document.id} document={document} />
+            <DocumentCard
+              key={document.id}
+              document={document}
+              busy={busyId === document.id}
+              onReplace={(documentId, file) => void replace(documentId, file)}
+              onDelete={(documentId) => void remove(documentId)}
+            />
           ))}
         </div>
       )}

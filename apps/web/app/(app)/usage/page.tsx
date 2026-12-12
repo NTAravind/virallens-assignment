@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { requireUser } from '@/lib/auth'
+import { UsageView } from '@/components/usage/usage-view'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export const metadata = { title: 'Usage' }
@@ -27,11 +28,15 @@ async function UsageContent() {
   await requireUser()
 
   return (
-    <div className="flex flex-col gap-3 p-6">
-      <h1 className="text-xl font-semibold tracking-tight">Usage</h1>
-      <p className="text-muted-foreground text-sm">
-        Your questions, tokens, and free-tier headroom will appear here.
-      </p>
+    <div className="flex flex-col gap-6 p-6">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Usage</h1>
+        <p className="text-muted-foreground text-sm">
+          The requests you made and the tokens they cost. Only the numbers are
+          stored — never a question or an answer.
+        </p>
+      </div>
+      <UsageView />
     </div>
   )
 }

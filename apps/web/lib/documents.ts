@@ -1,4 +1,6 @@
 import type {
+  DeleteDocumentResponse,
+  DeleteDocumentResult,
   DocumentResponse,
   DocumentSummary,
   DocumentsResponse,
@@ -62,4 +64,46 @@ export async function uploadDocument(
     body: file,
   })
   return { document: data?.document ?? null, error }
+}
+
+/**
+ * Upload a new version of an existing document (R3).
+ *
+ * The old version stays answerable until the new one is fully ingested and
+ * the pointer is swapped in one transaction.
+ */
+export async function uploadDocumentVersion(
+  documentId: string,
+  file: File,
+  options: { parseModel?: string } = {},
+): Promise<{ document: DocumentSummary | null; error: string | null }> {
+  const { data, error } = await apiFetch<UploadResponse>(
+    `/api/v1/documents/${encodeURIComponent(documentId)}/versions`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'x-file-name': encodeURIComponent(file.name),
+        ...(options.parseModel ? { 'x-parse-model': options.parseModel } : {}),
+      },
+      body: file,
+    },
+  )
+  return { document: data?.document ?? null, error }
+}
+
+/**
+ * Delete a document (R6).
+ *
+ * The file, the versions and the chunks are gone; the answers that quoted
+ * the document are redacted but keep their place in the thread.
+ */
+export async function deleteDocument(
+  documentId: string,
+): Promise<{ result: DeleteDocumentResult | null; error: string | null }> {
+  const { data, error } = await apiFetch<DeleteDocumentResponse>(
+    `/api/v1/documents/${encodeURIComponent(documentId)}`,
+    { method: 'DELETE' },
+  )
+  return { result: data?.result ?? null, error }
 }
