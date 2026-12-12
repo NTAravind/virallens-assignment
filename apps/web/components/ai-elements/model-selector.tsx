@@ -61,7 +61,7 @@ export function ModelSelector({
             className="flex flex-col items-start"
           >
             <span className="font-medium">{model.label}</span>
-            <span className="text-muted-foreground text-xs">
+            <span className="text-muted-foreground text-xs tabular-nums">
               {Math.round(model.contextWindow / 1024)}k context
               {model.supportsThinking ? ' · thinking' : ''}
             </span>

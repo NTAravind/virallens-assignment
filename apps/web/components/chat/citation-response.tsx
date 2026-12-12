@@ -23,12 +23,16 @@ import { remarkCitations } from '@/lib/remark-citations'
 export function CitationResponse({
   text,
   citations,
+  isAnimating = false,
 }: {
   text: string
   citations: CitationDataPart[]
+  isAnimating?: boolean
 }) {
   return (
     <MessageResponse
+      isAnimating={isAnimating}
+      className="leading-relaxed"
       remarkPlugins={[remarkCitations]}
       allowedTags={{ citation: ['marker'] }}
       components={{

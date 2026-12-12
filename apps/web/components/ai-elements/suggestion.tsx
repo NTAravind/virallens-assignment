@@ -41,7 +41,7 @@ export function Suggestion({
       onClick={() => onClick?.(suggestion)}
       {...props}
     >
-      {suggestion}
+      <span className="truncate">{suggestion}</span>
     </Button>
   )
 }

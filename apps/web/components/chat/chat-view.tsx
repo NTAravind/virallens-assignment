@@ -1,16 +1,23 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { DefaultChatTransport, type UIMessage } from 'ai'
+import { AnimatePresence, motion } from 'motion/react'
 import type {
   ChatMessageMetadata,
   ChatStatusDataPart,
   CitationDataPart,
   DocumentSummary,
 } from '@virallens/shared'
-import { AlertCircleIcon, CopyIcon, RefreshCcwIcon } from 'lucide-react'
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  CopyIcon,
+  FileSearchIcon,
+  RefreshCcwIcon,
+} from 'lucide-react'
 import {
   Conversation,
   ConversationContent,
@@ -90,6 +97,8 @@ export function ChatView() {
   const [modelId, setModelId] = useState<string | null>(null)
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [input, setInput] = useState('')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // The conversation that is currently in the message list — used to skip
   // the reload when the URL changes to the conversation we just created.
   const loadedRef = useRef<string | null>(null)
@@ -201,9 +210,19 @@ export function ChatView() {
     setInput('')
   }
 
+  function copyAnswer(id: string, text: string) {
+    void navigator.clipboard.writeText(text)
+    setCopiedId(id)
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = setTimeout(() => setCopiedId(null), 1800)
+  }
+
   const lastMessage = messages[messages.length - 1]
   const liveStatus =
     status === 'streaming' && lastMessage ? statusOf(lastMessage) : null
+  const isWaitingForReply =
+    (status === 'submitted' || status === 'streaming') &&
+    (!lastMessage || lastMessage.role !== 'assistant' || !textOf(lastMessage))
 
   // The context indicator: the tokens of the last answer against the
   // context window of the model that produced it.
@@ -219,8 +238,8 @@ export function ChatView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
-        <p className="text-muted-foreground truncate text-sm">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
+        <p className="text-muted-foreground truncate text-xs sm:text-sm">
           Answers come only from your documents, with citations.
         </p>
         <div className="flex items-center gap-1">
@@ -237,7 +256,6 @@ export function ChatView() {
               </ContextContent>
             </Context>
           ) : null}
-          <ModelSelector value={modelId ?? undefined} onChange={setModelId} />
         </div>
       </div>
 
@@ -245,18 +263,21 @@ export function ChatView() {
         <ConversationContent className="mx-auto w-full max-w-3xl">
           {messages.length === 0 ? (
             <ConversationEmptyState>
-              <div className="space-y-1">
-                <h3 className="text-sm font-medium text-balance">
+              <div className="bg-muted/60 text-muted-foreground mb-1 flex size-11 items-center justify-center rounded-xl border">
+                <FileSearchIcon className="size-5" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-semibold tracking-tight text-balance">
                   Ask your documents anything
                 </h3>
-                <p className="text-muted-foreground text-sm text-pretty">
+                <p className="text-muted-foreground max-w-md text-sm text-pretty">
                   {documents.length === 0
                     ? 'Upload a document first — the answers are grounded in what you upload.'
                     : 'The answer is grounded in your documents and cites the page it came from.'}
                 </p>
               </div>
               {suggestions.length > 0 ? (
-                <Suggestions className="max-w-lg">
+                <Suggestions className="mt-2 max-w-xl">
                   {suggestions.map((question) => (
                     <Suggestion
                       key={question}
@@ -273,49 +294,86 @@ export function ChatView() {
             const citations = citationsOf(message)
             const text = textOf(message)
             const isAssistant = message.role === 'assistant'
+            const isStreamingThis =
+              isAssistant &&
+              status === 'streaming' &&
+              message.id === lastMessage?.id
+            const isCopied = copiedId === message.id
+            if (!text) return null
             return (
-              <Fragment key={message.id}>
-                {text ? (
-                  <Message from={message.role}>
-                    <MessageContent>
-                      {isAssistant ? (
-                        <CitationResponse text={text} citations={citations} />
-                      ) : (
-                        <p className="whitespace-pre-wrap">{text}</p>
-                      )}
-                    </MessageContent>
-                  </Message>
-                ) : null}
+              <div key={message.id} className="flex flex-col gap-2.5">
+                <Message from={message.role}>
+                  <MessageContent>
+                    {isAssistant ? (
+                      <CitationResponse
+                        text={text}
+                        citations={citations}
+                        isAnimating={isStreamingThis}
+                      />
+                    ) : (
+                      <p className="leading-relaxed whitespace-pre-wrap">
+                        {text}
+                      </p>
+                    )}
+                  </MessageContent>
+                </Message>
                 {/* The sources only belong to an answer: when the model call
                     failed, the citations were retrieved but nothing was
                     written, so no source panel is shown. */}
-                {isAssistant && text ? (
-                  <ChatSources citations={citations} />
-                ) : null}
-                {isAssistant && message.id === lastMessage?.id ? (
-                  <MessageActions>
+                {isAssistant ? <ChatSources citations={citations} /> : null}
+                {isAssistant &&
+                message.id === lastMessage?.id &&
+                !isStreamingThis ? (
+                  <MessageActions className="-mt-1">
                     <MessageAction
                       label="Retry"
                       onClick={() => void regenerate()}
                     >
-                      <RefreshCcwIcon className="size-3" />
+                      <RefreshCcwIcon className="size-3.5" />
                     </MessageAction>
                     <MessageAction
-                      label="Copy"
-                      onClick={() => void navigator.clipboard.writeText(text)}
+                      label={isCopied ? 'Copied' : 'Copy'}
+                      onClick={() => copyAnswer(message.id, text)}
                     >
-                      <CopyIcon className="size-3" />
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.span
+                          key={isCopied ? 'check' : 'copy'}
+                          initial={{
+                            opacity: 0,
+                            scale: 0.25,
+                            filter: 'blur(4px)',
+                          }}
+                          animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                          exit={{
+                            opacity: 0,
+                            scale: 0.25,
+                            filter: 'blur(4px)',
+                          }}
+                          transition={{
+                            type: 'spring',
+                            duration: 0.25,
+                            bounce: 0,
+                          }}
+                          className="inline-flex items-center justify-center"
+                        >
+                          {isCopied ? (
+                            <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <CopyIcon className="size-3.5" />
+                          )}
+                        </motion.span>
+                      </AnimatePresence>
                     </MessageAction>
                   </MessageActions>
                 ) : null}
-              </Fragment>
+              </div>
             )
           })}
 
-          {liveStatus && !textOf(lastMessage) ? (
-            <p className="text-muted-foreground text-sm">
-              {liveStatus.message}
-            </p>
+          {isWaitingForReply ? (
+            <TypingIndicator
+              label={liveStatus?.message ?? 'Searching your documents…'}
+            />
           ) : null}
 
           {error ? (
@@ -338,7 +396,12 @@ export function ChatView() {
             />
           </PromptInputBody>
           <PromptInputFooter>
-            <div />
+            <ModelSelector
+              value={modelId ?? undefined}
+              onChange={setModelId}
+              align="start"
+              className="hover:bg-muted/60 h-8 w-auto max-w-[15rem] border-0 bg-transparent px-2 text-xs shadow-none"
+            />
             <PromptInputSubmit
               status={
                 status === 'streaming'
@@ -352,6 +415,36 @@ export function ChatView() {
           </PromptInputFooter>
         </PromptInput>
       </div>
+    </div>
+  )
+}
+
+/** Animated three-dot typing indicator shown while the agent is preparing a reply. */
+function TypingIndicator({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="text-muted-foreground flex items-center gap-2.5 py-1 text-sm"
+    >
+      <span
+        aria-hidden="true"
+        className="bg-muted/70 inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5"
+      >
+        <span
+          className="bg-foreground/60 size-1.5 rounded-full"
+          style={{ animation: 'typing-dot 1.2s infinite ease-in-out 0ms' }}
+        />
+        <span
+          className="bg-foreground/60 size-1.5 rounded-full"
+          style={{ animation: 'typing-dot 1.2s infinite ease-in-out 180ms' }}
+        />
+        <span
+          className="bg-foreground/60 size-1.5 rounded-full"
+          style={{ animation: 'typing-dot 1.2s infinite ease-in-out 360ms' }}
+        />
+      </span>
+      <span className="text-xs font-medium">{label}</span>
     </div>
   )
 }

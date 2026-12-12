@@ -13,7 +13,7 @@ export type SourcesProps = ComponentProps<'div'>
 
 export const Sources = ({ className, ...props }: SourcesProps) => (
   <Collapsible
-    className={cn('not-prose text-primary mb-4 text-xs', className)}
+    className={cn('group/sources not-prose text-primary text-xs', className)}
     {...props}
   />
 )
@@ -29,13 +29,16 @@ export const SourcesTrigger = ({
   ...props
 }: SourcesTriggerProps) => (
   <CollapsibleTrigger
-    className={cn('flex items-center gap-2', className)}
+    className={cn(
+      'text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-md py-1 transition-colors duration-150',
+      className,
+    )}
     {...props}
   >
     {children ?? (
       <>
-        <p className="font-medium">Used {count} sources</p>
-        <ChevronDownIcon className="h-4 w-4" />
+        <p className="font-medium tabular-nums">Used {count} sources</p>
+        <ChevronDownIcon className="size-3.5 transition-transform duration-150 group-data-[open]/sources:rotate-180" />
       </>
     )}
   </CollapsibleTrigger>
@@ -59,9 +62,18 @@ export const SourcesContent = ({
 
 export type SourceProps = ComponentProps<'a'>
 
-export const Source = ({ href, title, children, ...props }: SourceProps) => (
+export const Source = ({
+  href,
+  title,
+  children,
+  className,
+  ...props
+}: SourceProps) => (
   <a
-    className="flex items-center gap-2"
+    className={cn(
+      'bg-card/60 hover:bg-accent/60 hover:border-foreground/15 flex items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors duration-150',
+      className,
+    )}
     href={href}
     rel="noreferrer"
     target="_blank"

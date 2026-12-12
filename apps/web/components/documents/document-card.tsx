@@ -60,7 +60,7 @@ export function DocumentCard({
   const pending = document.status !== 'ready' && document.status !== 'failed'
 
   return (
-    <Card className="gap-3">
+    <Card className="gap-3 transition-colors duration-150 hover:border-foreground/15">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
@@ -69,7 +69,7 @@ export function DocumentCard({
               <CardTitle className="truncate text-sm font-medium">
                 {document.title}
               </CardTitle>
-              <p className="text-muted-foreground truncate text-xs">
+              <p className="text-muted-foreground truncate text-xs tabular-nums">
                 {document.fileName} · {formatSize(document.sizeBytes)}
                 {document.versionNumber ? ` · v${document.versionNumber}` : ''}
                 {document.pageCount ? ` · ${document.pageCount} pages` : ''}
