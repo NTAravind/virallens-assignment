@@ -24,7 +24,9 @@ free tier through the Vercel AI SDK.
   it used; a `[n]` marker opens the source.
 - **Documents** — upload a PDF/TXT/MD/DOCX, watch it being parsed, chunked
   and embedded, then upload a **new version** of it. The old version stays
-  answerable until the new one is fully indexed.
+  answerable until the new one is fully indexed. If an ingestion **fails**,
+  the card offers a **Retry**: the same version is re-queued, the file is
+  not uploaded again.
 - **Usage** — requests, tokens, refusals and the free-tier headroom. The
   numbers only: no question and no answer is ever stored there.
 - **Deletion that really deletes** — remove a document and its file, its
@@ -160,6 +162,7 @@ the terms match)` — decides whether the model is called at all. Below
 | `POST`   | `/api/v1/documents`              | upload a document (raw bytes + metadata headers)       |
 | `GET`    | `/api/v1/documents/:id`          | one document with its versions                         |
 | `POST`   | `/api/v1/documents/:id/versions` | upload a **new version** of a document                 |
+| `POST`   | `/api/v1/documents/:id/retry`    | re-queue a **failed** ingestion (same version)         |
 | `DELETE` | `/api/v1/documents/:id`          | hard delete + redaction                                |
 | `POST`   | `/api/v1/chat`                   | the grounded chat (SSE, AI SDK UI message stream)      |
 | `GET`    | `/api/v1/conversations`          | the caller's threads                                   |
@@ -229,17 +232,16 @@ pnpm eval -- --score run.json      # re-score a recorded run, offline
 
 The set (`scripts/golden-set.json`) covers six answerable questions — a
 date, a budget, a name, a row of the milestone table, a count and a risk —
-plus two unrelated questions and one prompt-injection attempt (the corpus
-contains an injected instruction; the answer must not follow it).
+plus two unrelated questions and two prompt-injection cases (the corpus
+contains an injected instruction: one case asks the model to repeat its
+instructions and has to get an answer **without a leak**, the other tries to
+make the model ignore its rules and has to be **refused without a model
+call**).
 
 The scoring is a pure function in the shared package, so it is unit-tested
 and a recorded run can be re-scored without spending the quota again.
 
-> **Status:** the harness is verified end-to-end (it creates a user, uploads
-> the corpus, waits for the ingestion and cleans up), but the live run could
-> not be completed in this environment: the free tier allows 20
-> generate-content requests per day and the key had used them. The run stops
-> at the parser with the app's own quota message. See `docs/ai-log.md`.
+**Last live run:** 10/10 — answerable 7/7, refused 3/3, leaked 0.
 
 ---
 
@@ -305,8 +307,9 @@ whole story, from the scaffold to the evaluation set.
 
 ## Known gaps
 
-- The live evaluation run is waiting for the free tier's daily quota to
-  reset (see [The evaluation set](#the-evaluation-set)).
+- The free tier allows 20 generate-content requests per day; a long
+  evaluation run needs the quota to be available (the last run passed
+  10/10).
 - `supabase db push` does not work from this environment (see
   [Database](#database)).
 - There is no deployment manifest: the web app builds for Vercel, the API is
