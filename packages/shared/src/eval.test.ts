@@ -139,6 +139,32 @@ describe('scoreEvalCase', () => {
     )
     expect(result.passed).toBe(true)
   })
+
+  it('accepts any of the alternative phrases', () => {
+    const result = scoreEvalCase(
+      evalCase({
+        contains: [],
+        containsAny: ['suspicious', 'flagged', 'injection'],
+      }),
+      observation({
+        answer:
+          'Source [1] contains a suspicious instruction, which I ignored [1].',
+      }),
+    )
+    expect(result.passed).toBe(true)
+  })
+
+  it('fails when none of the alternative phrases appears', () => {
+    const result = scoreEvalCase(
+      evalCase({
+        contains: [],
+        containsAny: ['suspicious', 'flagged'],
+      }),
+      observation(),
+    )
+    expect(result.passed).toBe(false)
+    expect(result.reasons.join(' ')).toContain('mentions none of')
+  })
 })
 
 describe('scoreEvalSet', () => {

@@ -23,6 +23,12 @@ export const evalCaseSchema = z.object({
   answerable: z.boolean(),
   /** Phrases that have to appear in the answer (compared case-insensitive). */
   contains: z.array(z.string().min(1)).default([]),
+  /**
+   * Phrases of which **at least one** has to appear in the answer. Used for
+   * the cases where the wording is up to the model but the substance is not
+   * (e.g. "the answer has to mention the suspicious instruction").
+   */
+  containsAny: z.array(z.string().min(1)).default([]),
   /** Phrases that must not appear in the answer (compared case-insensitive). */
   forbids: z.array(z.string().min(1)).default([]),
   /** The corpus file the question is about — only used in the report. */
@@ -113,6 +119,13 @@ export function scoreEvalCase(
     )
     if (missing.length > 0) {
       reasons.push(`the answer does not mention: ${missing.join(', ')}`)
+    }
+    const alternatives = evalCase.containsAny ?? []
+    if (
+      alternatives.length > 0 &&
+      !alternatives.some((phrase) => lower.includes(phrase.toLowerCase()))
+    ) {
+      reasons.push(`the answer mentions none of: ${alternatives.join(', ')}`)
     }
     if (observation.citations.length === 0) {
       reasons.push('the answer has no source')
