@@ -3,15 +3,10 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type * as React from 'react'
-import {
-  BarChart3Icon,
-  FileTextIcon,
-  MessageSquareIcon,
-  PlusIcon,
-} from 'lucide-react'
+import { BarChart3Icon, FileTextIcon, MessageSquareIcon } from 'lucide-react'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { SettingsButton } from '@/components/settings-button'
-import { Button } from '@/components/ui/button'
+import { ConversationList } from '@/components/conversation-list'
 import {
   Sidebar,
   SidebarContent,
@@ -85,20 +80,7 @@ export function AppSidebar({ user, conversations }: AppSidebarProps) {
         <SidebarGroup className="min-h-0 flex-1 overflow-hidden">
           <SidebarGroupLabel>Conversations</SidebarGroupLabel>
           <SidebarGroupContent className="min-h-0 overflow-y-auto">
-            {conversations ?? (
-              <div className="text-muted-foreground px-2 py-1.5 text-sm">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start gap-2"
-                  disabled
-                >
-                  <PlusIcon className="size-4" />
-                  New chat
-                </Button>
-                <p className="px-2 pt-1 text-xs">No conversations yet.</p>
-              </div>
-            )}
+            {conversations ?? <ConversationList />}
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

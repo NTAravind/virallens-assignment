@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { requireUser } from '@/lib/auth'
+import { ChatView } from '@/components/chat/chat-view'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export const metadata = { title: 'Chat' }
@@ -25,15 +26,5 @@ export default function ChatPage() {
 async function ChatContent() {
   await requireUser()
 
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">
-        Ask your documents anything
-      </h1>
-      <p className="text-muted-foreground max-w-md text-sm">
-        Answers come only from your uploaded documents, with citations you can
-        trace back to the exact page.
-      </p>
-    </div>
-  )
+  return <ChatView />
 }
