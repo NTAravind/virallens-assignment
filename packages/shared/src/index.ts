@@ -28,6 +28,24 @@ export {
   validateCitations,
 } from './citations.js'
 
+/** Usage: the numbers of the free tier (ids and counts only). */
+export type {
+  UsageDay,
+  UsageKind,
+  UsageModel,
+  UsageResponse,
+  UsageStatus,
+  UsageTotals,
+} from './usage.js'
+export {
+  usageDaySchema,
+  usageKindSchema,
+  usageModelSchema,
+  usageResponseSchema,
+  usageStatusSchema,
+  usageTotalsSchema,
+} from './usage.js'
+
 /** Model catalog, fetched from the Gemini provider (never from the DB). */
 export type { ModelCatalog, ModelCatalogEntry } from './models.js'
 export {
@@ -65,6 +83,8 @@ export type {
 } from './documents.js'
 export {
   ALLOWED_MIME_TYPES,
+  deleteDocumentResponseSchema,
+  deleteDocumentResultSchema,
   documentResponseSchema,
   documentStatusSchema,
   documentSummarySchema,
@@ -73,6 +93,10 @@ export {
   parsedSectionSchema,
   uploadMetadataSchema,
   uploadResponseSchema,
+} from './documents.js'
+export type {
+  DeleteDocumentResponse,
+  DeleteDocumentResult,
 } from './documents.js'
 
 /** Chat: request shape, conversations and the status data parts. */

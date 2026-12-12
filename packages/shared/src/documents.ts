@@ -88,3 +88,22 @@ export const ALLOWED_MIME_TYPES = [
   'text/markdown',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ] as const
+
+/** What a delete did (R6). */
+export const deleteDocumentResultSchema = z.object({
+  documentId: z.uuid(),
+  /** Answers that quoted the document and were redacted. */
+  redactedMessages: z.number().int().nonnegative(),
+  /** Files removed from Storage. */
+  removedFiles: z.number().int().nonnegative(),
+})
+
+export type DeleteDocumentResult = z.infer<typeof deleteDocumentResultSchema>
+
+export const deleteDocumentResponseSchema = z.object({
+  result: deleteDocumentResultSchema,
+})
+
+export type DeleteDocumentResponse = z.infer<
+  typeof deleteDocumentResponseSchema
+>
