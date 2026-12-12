@@ -47,11 +47,13 @@ export function DocumentCard({
   document,
   onReplace,
   onDelete,
+  onRetry,
   busy = false,
 }: {
   document: DocumentSummary
   onReplace: (documentId: string, file: File) => void
   onDelete: (documentId: string) => void
+  onRetry: (documentId: string) => void
   busy?: boolean
 }) {
   const router = useRouter()
@@ -137,6 +139,7 @@ export function DocumentCard({
           busy={busy}
           onReplace={(file) => onReplace(document.id, file)}
           onDelete={() => onDelete(document.id)}
+          onRetry={() => onRetry(document.id)}
         />
       </CardContent>
     </Card>

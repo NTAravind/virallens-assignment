@@ -65,8 +65,10 @@ export function UploadZone({ onUploaded }: UploadZoneProps) {
           const file = event.dataTransfer.files?.[0]
           if (file) void send(file)
         }}
-        className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-colors ${
-          dragging ? 'border-primary bg-primary/5' : 'bg-muted/20'
+        className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center transition-colors duration-150 ${
+          dragging
+            ? 'border-primary bg-primary/5'
+            : 'bg-muted/20 hover:border-muted-foreground/40'
         }`}
       >
         {busy ? (

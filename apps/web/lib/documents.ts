@@ -93,6 +93,22 @@ export async function uploadDocumentVersion(
 }
 
 /**
+ * Retry a failed ingestion.
+ *
+ * The same version is re-queued — the file is already stored, so nothing is
+ * uploaded again and the document keeps its version number.
+ */
+export async function retryDocument(
+  documentId: string,
+): Promise<{ document: DocumentSummary | null; error: string | null }> {
+  const { data, error } = await apiFetch<DocumentResponse>(
+    `/api/v1/documents/${encodeURIComponent(documentId)}/retry`,
+    { method: 'POST' },
+  )
+  return { document: data?.document ?? null, error }
+}
+
+/**
  * Delete a document (R6).
  *
  * The file, the versions and the chunks are gone; the answers that quoted

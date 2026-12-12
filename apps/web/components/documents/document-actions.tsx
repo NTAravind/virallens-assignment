@@ -2,7 +2,12 @@
 
 import { useRef } from 'react'
 import type { DocumentSummary } from '@virallens/shared'
-import { FileUpIcon, Loader2Icon, Trash2Icon } from 'lucide-react'
+import {
+  FileUpIcon,
+  Loader2Icon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
@@ -22,11 +27,14 @@ type DocumentActionsProps = {
   onReplace: (file: File) => void
   /** Called when the user confirms the deletion. */
   onDelete: () => void
+  /** Called when the user asks for the failed ingestion to be retried. */
+  onRetry: () => void
   busy?: boolean
 }
 
 /**
- * The actions of a document: upload a new version (R3) and delete it (R6).
+ * The actions of a document: retry a failed ingestion, upload a new version
+ * (R3) and delete it (R6).
  *
  * The delete asks for confirmation and explains what happens to the answers
  * that quoted the document.
@@ -35,9 +43,11 @@ export function DocumentActions({
   document,
   onReplace,
   onDelete,
+  onRetry,
   busy = false,
 }: DocumentActionsProps) {
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const failed = document.status === 'failed'
 
   return (
     <div className="flex items-center gap-1">
@@ -52,6 +62,23 @@ export function DocumentActions({
           if (file) onReplace(file)
         }}
       />
+
+      {failed ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={onRetry}
+        >
+          {busy ? (
+            <Loader2Icon className="size-4 animate-spin" />
+          ) : (
+            <RotateCcwIcon className="size-4" />
+          )}
+          Retry
+        </Button>
+      ) : null}
 
       <Button
         type="button"

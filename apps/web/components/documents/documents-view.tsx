@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   deleteDocument,
   listDocuments,
+  retryDocument,
   uploadDocumentVersion,
 } from '@/lib/documents'
 import { useAiSettings } from '@/components/ai-settings-provider'
@@ -67,6 +68,26 @@ export function DocumentsView() {
     [settings?.parseModel],
   )
 
+  /**
+   * Retry a failed ingestion: the same version is re-queued, the file is
+   * still in Storage, so nothing has to be uploaded again.
+   */
+  const retry = useCallback(async (documentId: string) => {
+    setBusyId(documentId)
+    const { document, error: retryError } = await retryDocument(documentId)
+    setBusyId(null)
+    if (retryError) {
+      setError(retryError)
+      return
+    }
+    setError(null)
+    if (document) {
+      setDocuments((current) =>
+        current.map((item) => (item.id === documentId ? document : item)),
+      )
+    }
+  }, [])
+
   /** Delete a document and redact the answers that quoted it (R6). */
   const remove = useCallback(async (documentId: string) => {
     setBusyId(documentId)
@@ -103,11 +124,13 @@ export function DocumentsView() {
   }, [load, hasPending])
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Documents</h1>
-          <p className="text-muted-foreground text-sm">
+          <h1 className="text-xl font-semibold tracking-tight text-balance">
+            Documents
+          </h1>
+          <p className="text-muted-foreground text-sm text-pretty">
             Upload files to make them searchable. Every file is parsed, chunked
             and embedded before it can be cited.
           </p>
@@ -146,6 +169,7 @@ export function DocumentsView() {
               busy={busyId === document.id}
               onReplace={(documentId, file) => void replace(documentId, file)}
               onDelete={(documentId) => void remove(documentId)}
+              onRetry={(documentId) => void retry(documentId)}
             />
           ))}
         </div>
