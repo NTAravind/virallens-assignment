@@ -4,6 +4,8 @@
     "api": {
       "root": "apps/api",
       "framework": "express",
+      "entrypoint": "src/index.ts",
+      "outputDirectory": ".",
       "buildCommand": "pnpm --filter @virallens/shared build && pnpm build"
     },
     "web": {
