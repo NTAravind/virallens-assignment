@@ -1,6 +1,7 @@
 import { createAdminClient } from './supabase.js'
 import { chunkDocument } from './chunker.js'
-import { embedTexts, isRateLimited } from './embeddings.js'
+import { embedTexts } from './embeddings.js'
+import { isDailyQuotaExceeded, isRateLimited } from './provider-errors.js'
 import { parseDocument } from './parse.js'
 import { env } from '../env.js'
 
@@ -225,6 +226,26 @@ export async function processJob(job: Job): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     const rateLimited = isRateLimited(error)
+
+    // The daily quota of the free tier is exhausted: the provider names the
+    // time of the next reset, so retrying now would only waste attempts.
+    if (isDailyQuotaExceeded(error)) {
+      const quotaMessage =
+        'the free tier’s daily quota is used up — the document can be retried after the quota resets'
+      await setVersionStatus(version.id, {
+        status: 'failed',
+        error: quotaMessage,
+      })
+      await admin
+        .from('ingestion_jobs')
+        .update({
+          status: 'failed',
+          locked_at: null,
+          last_error: quotaMessage,
+        })
+        .eq('id', job.id)
+      return
+    }
 
     if (rateLimited && job.attempts < MAX_ATTEMPTS) {
       // Put it back in the queue; the UI shows "rate limited, retrying".

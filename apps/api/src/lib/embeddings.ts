@@ -1,6 +1,7 @@
 import { embedMany } from 'ai'
 import { google } from '@ai-sdk/google'
 import { env } from '../env.js'
+import { isRateLimited } from './provider-errors.js'
 
 /**
  * Embeddings for retrieval.
@@ -33,11 +34,8 @@ export function l2Normalize(vector: number[]): number[] {
   return vector.map((value) => value / norm)
 }
 
-/** True for the status codes the provider uses for rate limits. */
-export function isRateLimited(error: unknown): boolean {
-  const status = (error as { statusCode?: number })?.statusCode
-  return status === 429 || status === 503
-}
+/** The provider error helpers live in one place — see `provider-errors.ts`. */
+export { isDailyQuotaExceeded, isRateLimited } from './provider-errors.js'
 
 /** Backoff with full jitter, so parallel workers do not retry in lockstep. */
 export function backoffDelay(attempt: number, random = Math.random): number {

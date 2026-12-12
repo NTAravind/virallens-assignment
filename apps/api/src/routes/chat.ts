@@ -25,6 +25,7 @@ import {
   recordUsage,
 } from '../lib/conversations.js'
 import { fetchChatModels, resolveDefaultModel } from '../lib/model-catalog.js'
+import { isDailyQuotaExceeded, isRateLimited } from '../lib/provider-errors.js'
 import { retrieve } from '../lib/retrieval.js'
 import { rewriteContext } from '../lib/rewrite.js'
 
@@ -128,7 +129,15 @@ chatRouter.post('/chat', requireAuth, async (req, res, next) => {
     const stream = createUIMessageStream<UIMessage>({
       originalMessages: body.messages as UIMessage[],
       generateId: () => assistantMessageId,
-      onError: () => 'The answer could not be generated. Please try again.',
+      onError: (error) => {
+        if (isDailyQuotaExceeded(error)) {
+          return 'The free tier is rate limited right now — its daily quota is used up, so no answer was generated. Try again after the quota resets.'
+        }
+        if (isRateLimited(error)) {
+          return 'The provider is rate limiting the requests right now. Please try again in a moment.'
+        }
+        return 'The answer could not be generated. Please try again.'
+      },
       async execute({ writer }) {
         // The conversation id travels with the stream so the browser can
         // put it in the URL right away.
@@ -325,8 +334,36 @@ chatRouter.post('/chat', requireAuth, async (req, res, next) => {
         writer.merge(result.toUIMessageStream({ sendReasoning: false }))
 
         // Persist once the answer is complete.
-        const usage = await result.usage
-        const answer = await result.text
+        let usage
+        let answer: string
+        try {
+          usage = await result.usage
+          answer = await result.text
+        } catch (error) {
+          // The model call failed (quota, rate limit, provider error): the
+          // stream reports it to the browser and the usage event records
+          // what happened — a failed call is still a call.
+          const rateLimited = isRateLimited(error)
+          writer.write({
+            type: 'data-status',
+            data: {
+              status: rateLimited ? 'rate_limited' : 'error',
+              message: isDailyQuotaExceeded(error)
+                ? 'The free tier’s daily quota is used up — no answer was generated.'
+                : rateLimited
+                  ? 'The provider is rate limiting the requests — please try again.'
+                  : 'The answer could not be generated.',
+            },
+          })
+          await recordUsage(supabase, userId, {
+            kind: 'chat',
+            modelId: chatModel,
+            latencyMs: Date.now() - startedAt,
+            status: rateLimited ? 'rate_limited' : 'error',
+            conversationId: conversation.id,
+          })
+          throw error
+        }
 
         // Every `[n]` marker has to point at a source that was really
         // retrieved. A marker without a source is a hallucinated citation —
