@@ -23,7 +23,15 @@ const schema = z
 
     /** Google AI (Gemini free tier). */
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().default(''),
-    /** Comma-separated allowlist; first entry is the default (section 4). */
+    /** Gemini REST root used to list models (override for proxies/tests). */
+    GOOGLE_API_BASE: z
+      .url()
+      .default('https://generativelanguage.googleapis.com/v1beta'),
+    /**
+     * Optional comma-separated allowlist. Empty (the default) means "every
+     * text chat model the provider lists" — the catalog itself is never
+     * hard-coded or stored in the database.
+     */
     CHAT_MODELS: z.string().default(''),
     REWRITE_MODEL: z.string().default(''),
     PARSE_MODEL: z.string().default(''),

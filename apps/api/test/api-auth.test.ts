@@ -26,7 +26,7 @@ describe.skipIf(!configured)('API auth middleware', () => {
   beforeAll(async () => {
     const app = createApp()
     await new Promise<void>((resolve) => {
-      server = app.listen(0, resolve)
+      server = app.listen(0, () => resolve())
     })
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('no port')
@@ -57,7 +57,8 @@ describe.skipIf(!configured)('API auth middleware', () => {
   })
 
   afterAll(async () => {
-    if (server) await new Promise((resolve) => server.close(resolve))
+    if (server)
+      await new Promise<void>((resolve) => server.close(() => resolve()))
     if (configured && userId) {
       const admin = createClient(url!, serviceKey!, {
         auth: { persistSession: false, autoRefreshToken: false },
