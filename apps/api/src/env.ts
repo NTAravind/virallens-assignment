@@ -42,8 +42,13 @@ const schema = z
     EMBED_MODEL: z.string().default('gemini-embedding-001'),
     EMBED_DIMS: z.coerce.number().int().positive().default(768),
 
-    /** Retrieval gate: best hybrid score below this refuses the LLM (R1). */
-    GATE_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.35),
+    /**
+     * Retrieval gate: the best relevance on a 0..1 scale (the cosine
+     * similarity to the query, or an exact full-text match) below this
+     * refuses the LLM (R1). Measured with `gemini-embedding-001`: a question
+     * the document answers scores ≈ 0.74, an unrelated one ≈ 0.48.
+     */
+    GATE_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.6),
     MAX_UPLOAD_MB: z.coerce.number().int().positive().default(25),
     MAX_PAGES: z.coerce.number().int().positive().default(300),
   })
