@@ -10,6 +10,7 @@ import {
   PlusIcon,
 } from 'lucide-react'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { SettingsButton } from '@/components/settings-button'
 import { Button } from '@/components/ui/button'
 import {
   Sidebar,
@@ -107,6 +108,7 @@ export function AppSidebar({ user, conversations }: AppSidebarProps) {
           <SidebarMenuItem>
             <div className="flex items-center gap-1 px-1">
               <ThemeToggle />
+              <SettingsButton />
               {user}
             </div>
           </SidebarMenuItem>
