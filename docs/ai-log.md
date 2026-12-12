@@ -183,3 +183,43 @@ copies up alongside the sources ("4 test files" for 2 files).
 **How caught:** the test count. A `vitest.config.ts` now limits the run to
 `src/**/*.test.ts`, and the build uses `tsconfig.build.json` to exclude the
 tests from `dist/`.
+
+### The provider lists models this key cannot call
+
+`gemini-2.5-flash`, `gemini-2.5-pro` and `gemini-2.5-flash-lite` answer
+"This model is no longer available to new users", `antigravity-*` only works
+with the new Interactions API, and some models (e.g. `gemini-3.1-pro-preview`)
+have a **free-tier quota of 0** — the 429 body says
+`limit: 0 … Free Tier`. The catalog therefore cannot be trusted as an
+allowlist on its own.
+**How caught:** probing the live provider with a tiny request per model
+before building the ingestion pipeline.
+**Fix:** `probeModelAvailability()` calls `models/{id}:countTokens` — it
+answers 404 for models this key cannot use, 200 for the ones it can, and it
+does not consume generation quota. The default chat model is the first entry
+that passes the probe (`gemini-3-flash-preview` for this key), and probed
+entries are returned with `available: true|false` so the UI can grey them
+out. Probes are cached for an hour.
+
+### Thinking models can answer with no text at all
+
+`gemini-3.5-flash` with `maxOutputTokens: 16` returned
+`content: {}` and `finishReason: MAX_TOKENS`: 12 of the 16 tokens went to
+thinking and nothing was left for the answer. With 256 tokens it answered
+normally and reported `thoughtsTokenCount: 93`.
+**How caught:** the probe script crashed on `KeyError: 'parts'` and the raw
+response showed the empty content.
+**Fix (for the AI phases):** never assume a text part exists — treat an
+empty `parts` array as an error, and budget output tokens accordingly.
+`thinkingConfig: { thinkingBudget: 0 }` is accepted by most models but
+rejected by `gemini-3.5-flash-lite` ("Request contains an invalid
+argument"), so it cannot be sent unconditionally.
+
+### Model ids are aliases, and the Files API works on the free tier
+
+`gemini-3.5-flash` answers with `modelVersion: gemini-3.6-flash` and
+`gemini-flash-latest` with `gemini-3.8-flash` — the catalog lists aliases,
+the provider resolves them. Uploading a PDF through the resumable Files API
+(`upload/v1beta/files`) worked on this free-tier key and the file became
+`ACTIVE`, so the ingestion phase can let Gemini read the PDF directly
+instead of shipping a PDF parser.

@@ -33,8 +33,8 @@ export function ModelSelector({
   className,
   align = 'end',
 }: ModelSelectorProps) {
-  const { status, catalog, settings } = useAiSettings()
-  const selected = value ?? settings?.rewriteModel ?? null
+  const { status, catalog, defaults } = useAiSettings()
+  const selected = value ?? defaults?.chatModel ?? null
 
   return (
     <Select

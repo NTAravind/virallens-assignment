@@ -44,6 +44,7 @@ describe('modelsResponseSchema', () => {
     const payload = {
       models: catalog,
       defaults: {
+        chatModel: 'gemini-2.5-flash',
         parseModel: 'gemini-2.5-flash-lite',
         rewriteModel: 'gemini-2.5-flash',
         embedModel: 'gemini-embedding-001',
@@ -57,6 +58,7 @@ describe('modelsResponseSchema', () => {
     const payload = {
       models: catalog,
       defaults: {
+        chatModel: 'a',
         parseModel: 'a',
         rewriteModel: 'b',
         embedModel: 'c',

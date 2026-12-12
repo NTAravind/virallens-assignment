@@ -91,6 +91,7 @@ describe.skipIf(!configured)('GET /api/v1/models', () => {
     ).toBe(false)
     expect(parsed.data.defaults.parseModel).toBeTruthy()
     expect(parsed.data.defaults.rewriteModel).toBeTruthy()
+    expect(parsed.data.defaults.chatModel).toBeTruthy()
     expect(parsed.data.defaults.embedModel).toBe(
       process.env.EMBED_MODEL ?? 'gemini-embedding-001',
     )
@@ -98,6 +99,12 @@ describe.skipIf(!configured)('GET /api/v1/models', () => {
     const ids = new Set(parsed.data.models.map((m) => m.id))
     expect(ids.has(parsed.data.defaults.parseModel)).toBe(true)
     expect(ids.has(parsed.data.defaults.rewriteModel)).toBe(true)
+    expect(ids.has(parsed.data.defaults.chatModel)).toBe(true)
+    // The default chat model is one this key can actually call.
+    const defaultEntry = parsed.data.models.find(
+      (m) => m.id === parsed.data.defaults.chatModel,
+    )
+    expect(defaultEntry?.available).toBe(true)
   })
 
   it('serves the same catalog on a second call (cache)', async () => {

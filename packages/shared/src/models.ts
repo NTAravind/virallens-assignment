@@ -24,6 +24,13 @@ export const modelCatalogEntrySchema = z.object({
   maxOutputTokens: z.number().int().positive(),
   /** Whether the provider reports the `thinking` capability. */
   supportsThinking: z.boolean(),
+  /**
+   * Whether the model can actually be called with this API key. `undefined`
+   * = not checked yet. The provider lists models that a new key cannot use
+   * (e.g. "no longer available to new users") or that have no free-tier
+   * quota, so availability is verified with a cheap probe, not assumed.
+   */
+  available: z.boolean().optional(),
   /** Soft per-day request limit used by the Usage headroom estimate. */
   rpdSoftLimit: z.number().int().positive(),
 })

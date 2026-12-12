@@ -22,6 +22,8 @@ export type AiSettings = z.infer<typeof aiSettingsSchema>
 
 /** Server-side defaults (from `.env`) sent alongside the catalog. */
 export const aiSettingsDefaultsSchema = aiSettingsSchema.extend({
+  /** Chat model used when a conversation does not pick one. */
+  chatModel: z.string().min(1),
   /** Embedding model — fixed by the stored `vector(768)` column. */
   embedModel: z.string().min(1),
   /** Retrieval gate: best hybrid score below this refuses the LLM (R1). */

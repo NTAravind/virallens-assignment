@@ -26,6 +26,7 @@ const catalog: ModelCatalog = [
 ]
 
 const defaults = {
+  chatModel: 'gemini-2.5-flash',
   parseModel: 'gemini-2.5-flash',
   rewriteModel: 'gemini-2.5-flash',
   embedModel: 'gemini-embedding-001',
