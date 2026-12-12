@@ -1,0 +1,105 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import type { DocumentSummary } from '@virallens/shared'
+import { DocumentCard } from '@/components/documents/document-card'
+import { UploadZone } from '@/components/documents/upload-zone'
+import { Skeleton } from '@/components/ui/skeleton'
+import { listDocuments } from '@/lib/documents'
+
+/** How often the list is refreshed while a document is still ingesting. */
+const POLL_INTERVAL_MS = 3_000
+
+/**
+ * The documents screen. It polls while any document is still being ingested
+ * (parsing / embedding) and stops as soon as everything is ready or failed.
+ */
+export function DocumentsView() {
+  const [documents, setDocuments] = useState<DocumentSummary[]>([])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async (): Promise<DocumentSummary[]> => {
+    const { documents: loaded, error: loadError } = await listDocuments()
+    if (loadError) {
+      setStatus('error')
+      setError(loadError)
+      return []
+    }
+    setDocuments(loaded)
+    setStatus('ready')
+    setError(null)
+    return loaded
+  }, [])
+
+  const hasPending = documents.some(
+    (document) => document.status !== 'ready' && document.status !== 'failed',
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function poll() {
+      const loaded = await load()
+      if (cancelled) return
+      const pending = loaded.some(
+        (document) =>
+          document.status !== 'ready' && document.status !== 'failed',
+      )
+      if (pending) timer = setTimeout(poll, POLL_INTERVAL_MS)
+    }
+
+    void poll()
+
+    return () => {
+      cancelled = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [load, hasPending])
+
+  return (
+    <div className="flex flex-col gap-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Documents</h1>
+          <p className="text-muted-foreground text-sm">
+            Upload files to make them searchable. Every file is parsed, chunked
+            and embedded before it can be cited.
+          </p>
+        </div>
+      </div>
+
+      <UploadZone
+        onUploaded={(document) => {
+          // Show the document immediately; the poll then refreshes its state.
+          setDocuments((current) => [document, ...current])
+        }}
+      />
+
+      {status === 'loading' ? (
+        <div className="grid gap-3">
+          <Skeleton className="h-32 w-full rounded-xl" />
+          <Skeleton className="h-32 w-full rounded-xl" />
+        </div>
+      ) : status === 'error' ? (
+        <p className="text-destructive text-sm" role="alert">
+          Could not load your documents: {error}
+        </p>
+      ) : documents.length === 0 ? (
+        <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center">
+          <p className="text-sm font-medium">No documents yet</p>
+          <p className="text-muted-foreground text-sm">
+            Upload a PDF, DOCX, TXT or MD file to get started.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {documents.map((document) => (
+            <DocumentCard key={document.id} document={document} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
