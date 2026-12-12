@@ -9,11 +9,24 @@
 export const APP_NAME = 'Chat With Your Documents'
 
 /** Data parts streamed alongside AI SDK UI messages (R1 citations). */
-export type { CitationDataPart, StreamDataPartName } from './data-parts.js'
+export type {
+  CitationDataPart,
+  ConversationDataPart,
+  StreamDataPartName,
+} from './data-parts.js'
 export {
   citationDataPartSchema,
+  conversationDataPartSchema,
   streamDataPartNameSchema,
 } from './data-parts.js'
+
+/** Citation validation: every `[n]` marker must point at a real source. */
+export type { CitationValidation } from './citations.js'
+export {
+  citationValidationSchema,
+  extractCitationMarkers,
+  validateCitations,
+} from './citations.js'
 
 /** Model catalog, fetched from the Gemini provider (never from the DB). */
 export type { ModelCatalog, ModelCatalogEntry } from './models.js'
@@ -61,3 +74,28 @@ export {
   uploadMetadataSchema,
   uploadResponseSchema,
 } from './documents.js'
+
+/** Chat: request shape, conversations and the status data parts. */
+export type {
+  ChatRequest,
+  ChatStatus,
+  ChatStatusDataPart,
+  ConversationDetail,
+  ConversationResponse,
+  ConversationSummary,
+  ConversationsResponse,
+  StoredMessage,
+  UiMessage,
+} from './chat.js'
+export {
+  chatRequestSchema,
+  chatStatusDataPartSchema,
+  chatStatusSchema,
+  conversationDetailSchema,
+  conversationResponseSchema,
+  conversationSummarySchema,
+  conversationsResponseSchema,
+  storedMessageSchema,
+  uiMessagePartSchema,
+  uiMessageSchema,
+} from './chat.js'
