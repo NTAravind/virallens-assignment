@@ -28,6 +28,24 @@ export {
   validateCitations,
 } from './citations.js'
 
+/** The evaluation golden set: the cases and the (pure) scoring. */
+export type {
+  EvalCase,
+  EvalCaseResult,
+  EvalObservation,
+  EvalReport,
+} from './eval.js'
+export {
+  EVAL_THRESHOLDS,
+  evalCaseResultSchema,
+  evalCaseSchema,
+  evalObservationSchema,
+  evalReportSchema,
+  meetsThresholds,
+  scoreEvalCase,
+  scoreEvalSet,
+} from './eval.js'
+
 /** Usage: the numbers of the free tier (ids and counts only). */
 export type {
   UsageDay,
@@ -101,9 +119,11 @@ export type {
 
 /** Chat: request shape, conversations and the status data parts. */
 export type {
+  ChatMessageMetadata,
   ChatRequest,
   ChatStatus,
   ChatStatusDataPart,
+  ChatUsageMetadata,
   ConversationDetail,
   ConversationResponse,
   ConversationSummary,
@@ -112,9 +132,11 @@ export type {
   UiMessage,
 } from './chat.js'
 export {
+  chatMessageMetadataSchema,
   chatRequestSchema,
   chatStatusDataPartSchema,
   chatStatusSchema,
+  chatUsageMetadataSchema,
   conversationDetailSchema,
   conversationResponseSchema,
   conversationSummarySchema,

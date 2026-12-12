@@ -47,6 +47,28 @@ export const chatRequestSchema = z.object({
 
 export type ChatRequest = z.infer<typeof chatRequestSchema>
 
+/**
+ * The metadata the API attaches to an assistant message.
+ *
+ * It carries the **numbers** of the call (tokens, the model that answered) —
+ * never the prompt and never the answer. The chat screen uses it for the
+ * context indicator.
+ */
+export const chatUsageMetadataSchema = z.object({
+  inputTokens: z.number().int().nonnegative().optional(),
+  outputTokens: z.number().int().nonnegative().optional(),
+  totalTokens: z.number().int().nonnegative().optional(),
+  reasoningTokens: z.number().int().nonnegative().optional(),
+})
+
+export const chatMessageMetadataSchema = z.object({
+  usage: chatUsageMetadataSchema.optional(),
+  modelId: z.string().optional(),
+})
+
+export type ChatUsageMetadata = z.infer<typeof chatUsageMetadataSchema>
+export type ChatMessageMetadata = z.infer<typeof chatMessageMetadataSchema>
+
 /** A conversation in the sidebar. */
 export const conversationSummarySchema = z.object({
   id: z.uuid(),
