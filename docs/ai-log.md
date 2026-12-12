@@ -6,6 +6,7 @@ point is to show the detection path, not just the fix.
 ## Phase 2 — database
 
 ### Supabase CLI cannot reach the project
+
 **Assumption:** `supabase link` + `supabase db push` would be the way to apply
 `supabase/migrations/*.sql`.
 **Reality:** the CLI account has no privileges on project
@@ -18,6 +19,7 @@ even though the project's API keys work fine.
 trade-offs section.
 
 ### `anon` could TRUNCATE every table (real hole, found by testing, not by reading)
+
 **Assumption:** with RLS enabled and no grants beyond SELECT/INSERT/UPDATE/DELETE,
 the `anon` role could not damage anything.
 **Reality:** Supabase's default privileges
@@ -34,20 +36,23 @@ for tables created by future migrations; re-ran the attack and got
 revoked from `anon`/`public` so it cannot be executed without a session.
 
 ### Migration history insert cast
+
 `'[]'::jsonb[]` is malformed in PostgreSQL (`"[" must introduce
 explicitly-specified array dimensions`); fixed to `array[]::jsonb[]`. Caught
 immediately by `psql -v ON_ERROR_STOP=1`.
 
 ### `match_chunks` test fixtures failed silently
+
 The fixture `join public.document_versions v on v.id = c.vid` compared `uuid`
 to `text`, so no chunks were inserted and the first three assertions passed
-vacuously ("A sees: NOTHING"). **How caught:** the outputs looked *too* clean —
+vacuously ("A sees: NOTHING"). **How caught:** the outputs looked _too_ clean —
 an empty result for the owner is never the expected answer. Added an explicit
 `::uuid` cast and re-ran; all four assertions then produced real values.
 
 ## Phase 3 — auth and app shell
 
 ### shadcn base-ui components have no `asChild`
+
 **Assumption:** shadcn buttons/triggers take `asChild` (Radix convention).
 **Reality:** this project was initialised with the `base-nova` style built on
 `@base-ui/react`, where composition uses the `render` prop
@@ -57,6 +62,7 @@ the same API. `TooltipProvider` also takes `delay`, not `delayDuration`.
 call site; verified by a clean typecheck.
 
 ### `NextResponse.cookies` has no `setAll`
+
 Redirect responses in `proxy.ts` were copying refreshed session cookies with
 `response.cookies.setAll(...)`, which does not exist on `ResponseCookies`.
 **How caught:** `tsc --noEmit` (`TS2339`). Fixed by iterating
@@ -65,6 +71,7 @@ keeps the cache-control headers that prevent a shared cache from serving one
 user's session to another.
 
 ### Forgot to wire the Express entry point
+
 `createApp()` was written but `src/index.ts` was still the phase-1 skeleton, so
 `GET /api/v1/me` returned 404 instead of 401.
 **How caught:** the boot check (`curl` against the running dev server) — unit
@@ -73,6 +80,7 @@ from the listener and re-ran the boot check: 401 without a token, 200 with a
 verified one.
 
 ### Test destructuring bug (`data: user`)
+
 `const { data: user } = await admin.auth.admin.createUser(...)` then
 `user.id` — `user` was the whole `data` object, so the id was `undefined` and
 the assertion `expect(body.userId).toBe(userId)` compared a real uuid to
@@ -81,6 +89,7 @@ the assertion `expect(body.userId).toBe(userId)` compared a real uuid to
 object showed the nested `{ user: { ... } }` shape. Fixed the destructuring.
 
 ### `react-hooks/set-state-in-effect` on the theme toggle
+
 `useEffect(() => setMounted(true), [])` (the usual hydration guard) is rejected
 by the project's ESLint config.
 **How caught:** `pnpm lint`. Replaced with `useSyncExternalStore` in
@@ -88,7 +97,89 @@ by the project's ESLint config.
 no effect, no cascade, still no hydration mismatch.
 
 ### supabase-js `.update()` returns `data: null` without `.select()`
+
 The isolation test asserted `expect(updated.data).toEqual([])` and received
 `null` — RLS had worked, the assertion shape was wrong.
 **How caught:** the test failure. Added `.select('id')` so PostgREST returns
 the (RLS-filtered) affected rows.
+
+## Phase 4 — model catalog and settings
+
+### Decision: catalog comes from the provider, settings live in the browser
+
+The project owner asked for the model list to be fetched from the provider
+instead of being configured in the database, and for a settings dialog for
+the parser/rewrite models. The owner chose browser `localStorage` for the
+settings, so nothing about model selection is stored server-side; the API
+receives the picks with the requests that need them and `.env` provides the
+defaults. Consequence: the settings are per browser, not per account — noted
+in the README trade-offs.
+
+### The provider list contains models that are not text chat
+
+`GET /v1beta/models` returned 50 models, and every one of them advertises
+`generateContent` — including text-to-speech, image generation, Lyria music
+and transcription models. Filtering on the method alone would have put
+`gemini-2.5-flash-preview-tts` in the chat picker.
+**How caught:** inspecting the live payload instead of trusting the method
+field. `parseModelCatalog` now drops non-text ids by pattern and keeps the
+rest.
+
+### Alphabetical sorting produced a useless default
+
+Sorting the catalog by display name made `antigravity-preview-05-2026` the
+default chat/parser/rewrite model — a specialised preview.
+**How caught:** the boot check of `GET /api/v1/models`, which printed the
+first entries and the defaults. Fixed by ranking models that advertise the
+full chat API surface (`batchGenerateContent` + `createCachedContent`) above
+specialised previews, then alphabetically: the default is now
+`gemini-2.5-flash`. The ranking is a preference, never a filter, so a
+provider metadata change cannot empty the catalog.
+
+### `next/connection` does not exist in Next 16
+
+The fix for the prerender error was to await `connection()` before the
+session read.
+**How caught:** the dev server returned 500 with
+`Module not found: Can't resolve 'next/connection'`. The API reference in
+`node_modules/next/dist/docs` uses `import { connection } from 'next/server'`.
+
+### The session read was executed while prerendering
+
+`GET /chat` logged
+`Next.js encountered the unstable value Date.now() while prerendering` —
+the session check compares token expiry with the current time, and the read
+ran during the static-shell prerender. Beyond the log noise, a user-specific
+value must never end up in a prerendered shell.
+**How caught:** the dev log during the boot check.
+**Fix:** `await connection()` at the top of `getSessionUser()` (request-time
+only), plus `export const instant = false` on the authenticated layout and
+the root redirect — both patterns come from the Next 16 guide
+`app/guides/authentication-with-cache-components.md`. The prerender error is
+gone and `/chat` still streams the session behind `<Suspense>`.
+
+### `react-hooks/set-state-in-effect` (twice)
+
+Seeding the settings dialog's draft from the saved settings in an effect, and
+calling a loader that sets state from the provider effect, both trip the
+lint rule.
+**How caught:** `pnpm lint`. Fixed by moving the draft state into a child
+component that mounts with the dialog (state seeded at mount) and by
+applying the provider response inside a promise callback.
+
+### Tests were not type-checked
+
+`apps/api/tsconfig.json` included only `src`, so `tsc --noEmit` never looked
+at `test/` — two real type errors lived there (`server.close(resolve)`
+callback signature, and a `vi.fn` mock typed with an empty parameter tuple).
+**How caught:** after adding `test/` to the typecheck, `pnpm typecheck`
+failed immediately. Fixed both, and added `tsconfig.build.json` files so the
+emitted `dist/` stays free of test files.
+
+### Shared package ran its tests twice
+
+`packages/shared` emitted `dist/*.test.js`, and Vitest picked the compiled
+copies up alongside the sources ("4 test files" for 2 files).
+**How caught:** the test count. A `vitest.config.ts` now limits the run to
+`src/**/*.test.ts`, and the build uses `tsconfig.build.json` to exclude the
+tests from `dist/`.
