@@ -223,3 +223,66 @@ the provider resolves them. Uploading a PDF through the resumable Files API
 (`upload/v1beta/files`) worked on this free-tier key and the file became
 `ACTIVE`, so the ingestion phase can let Gemini read the PDF directly
 instead of shipping a PDF parser.
+
+## Phase 5 — document ingestion
+
+### The resumable upload needs three headers, not two
+
+The Gemini Files API rejected the first upload attempts with
+`Invalid request. X-Goog-Upload-Command header is missing.` and then
+`Missing X-Goog-Upload-Offset header.` — the final PUT must carry
+`X-Goog-Upload-Command: upload, finalize` **and** `X-Goog-Upload-Offset: 0`
+(the start request does not return a `Location` header; the upload URL is in
+the `x-goog-upload-url` response header).
+**How caught:** the probe script against the live API, before the ingestion
+code was written.
+
+### Gemini embeddings are not normalized
+
+`embedMany` with `outputDimensionality: 768` returned a vector whose L2 norm
+was **0.58**, while the `vector_cosine_ops` index and the `<->` distance in
+`match_chunks` assume unit vectors.
+**How caught:** the embedding probe printed the norm of the first vector.
+**Fix:** `l2Normalize()` in `lib/embeddings.ts`; the stored vectors now have
+a norm of exactly `1.000000` (verified with `unnest(embedding::real[])`).
+
+### PostgREST cannot embed a table that is referenced twice
+
+`GET /api/v1/documents` answered `500 could_not_list_documents` even though
+the rows existed. `documents` references `document_versions` **twice** — via
+`document_id` and via the `current_version_id` pointer — so PostgREST
+refuses to pick the relationship and the whole select fails.
+**How caught:** the end-to-end script printed `list count: 0` while the
+database clearly held the document; the raw PostgREST error named the
+ambiguous relationship.
+**Fix:** the embed needs the constraint as a hint:
+`document_versions!document_versions_document_id_fkey(...)`.
+
+### `ingestion_jobs` has no `document_id`
+
+The queue table only carries `version_id` and `user_id` (the document is
+reachable through the version). A test that filtered the queue by
+`document_id` silently got `undefined` instead of rows.
+**How caught:** the failing assertion
+(`expected undefined to be 1`) — the PostgREST error was swallowed because
+the test only looked at `data`.
+**Fix:** the test filters by `version_id`; the API inserts the same columns.
+
+### The "atomic" version swap was two statements
+
+Marking the version `ready` and pointing `documents.current_version_id` at it
+with two separate calls left a window where the pointer and the stored
+chunks could disagree (a crash between the two writes).
+**Fix:** `finalize_document_version(...)` — a `plpgsql` function that stores
+the chunks, marks the version ready and swaps the pointer in **one
+transaction**, executable only by `service_role`. The worker now calls it
+through `supabase.rpc`.
+
+### The parser needed a repair attempt
+
+The first parser answer was valid JSON but missed the `suggestedQuestions`
+minimum (3 items), so the zod validation rejected it.
+**How caught:** the schema check in `parseDocument` — the invalid payload
+never reached the database.
+**Fix:** one repair round-trip that shows the model its own output and the
+schema, then a second validation.
