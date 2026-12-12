@@ -38,3 +38,26 @@ export {
   aiSettingsSchema,
   modelsResponseSchema,
 } from './settings.js'
+
+/** Documents: upload payloads, parser output and the UI summary shape. */
+export type {
+  DocumentResponse,
+  DocumentStatus,
+  DocumentSummary,
+  DocumentsResponse,
+  ParsedDocument,
+  ParsedSection,
+  UploadMetadata,
+  UploadResponse,
+} from './documents.js'
+export {
+  ALLOWED_MIME_TYPES,
+  documentResponseSchema,
+  documentStatusSchema,
+  documentSummarySchema,
+  documentsResponseSchema,
+  parsedDocumentSchema,
+  parsedSectionSchema,
+  uploadMetadataSchema,
+  uploadResponseSchema,
+} from './documents.js'
