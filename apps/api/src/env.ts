@@ -27,6 +27,10 @@ const schema = z
     GOOGLE_API_BASE: z
       .url()
       .default('https://generativelanguage.googleapis.com/v1beta'),
+    /** Gemini Files API root used to upload documents for parsing. */
+    GOOGLE_UPLOAD_BASE: z
+      .url()
+      .default('https://generativelanguage.googleapis.com/upload/v1beta'),
     /**
      * Optional comma-separated allowlist. Empty (the default) means "every
      * text chat model the provider lists" — the catalog itself is never

@@ -7,6 +7,7 @@ import cors from 'cors'
 import { env } from './env.js'
 import { meRouter } from './routes/me.js'
 import { modelsRouter } from './routes/models.js'
+import { documentsRouter } from './routes/documents.js'
 
 export function createApp() {
   const app = express()
@@ -35,6 +36,7 @@ export function createApp() {
 
   app.use('/api/v1', meRouter)
   app.use('/api/v1', modelsRouter)
+  app.use('/api/v1', documentsRouter)
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'not_found' })
