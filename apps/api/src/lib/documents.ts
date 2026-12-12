@@ -26,16 +26,28 @@ export type VersionRow = {
   created_at: string
 }
 
-/** The version the UI should show: the current one, else the newest. */
+/**
+ * The version the UI should show.
+ *
+ * A version that is newer than the current one wins — even while it is still
+ * being ingested or if it failed: the user has to see the progress and the
+ * error of the file they just uploaded. The **current** version stays
+ * answerable until the atomic swap (R3), so a failed upload never takes the
+ * document offline.
+ */
 export function pickVersion(document: DocumentWithVersions): VersionRow | null {
   const versions = [...(document.document_versions ?? [])].sort(
     (a, b) => b.version_number - a.version_number,
   )
   if (versions.length === 0) return null
-  return (
-    versions.find((version) => version.id === document.current_version_id) ??
-    versions[0]!
+
+  const current = versions.find(
+    (version) => version.id === document.current_version_id,
   )
+  const newest = versions[0]!
+
+  if (newest.version_number > (current?.version_number ?? 0)) return newest
+  return current ?? newest
 }
 
 function toStringArray(value: unknown): string[] {

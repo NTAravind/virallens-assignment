@@ -10,6 +10,7 @@ import { modelsRouter } from './routes/models.js'
 import { documentsRouter } from './routes/documents.js'
 import { chatRouter } from './routes/chat.js'
 import { conversationsRouter } from './routes/conversations.js'
+import { usageRouter } from './routes/usage.js'
 
 export function createApp() {
   const app = express()
@@ -41,6 +42,7 @@ export function createApp() {
   app.use('/api/v1', documentsRouter)
   app.use('/api/v1', chatRouter)
   app.use('/api/v1', conversationsRouter)
+  app.use('/api/v1', usageRouter)
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'not_found' })
