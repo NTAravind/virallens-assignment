@@ -361,6 +361,134 @@ documentsRouter.delete(
   },
 )
 
+/**
+ * Retry a failed ingestion.
+ *
+ * The **same version** is re-queued: the file is already in Storage, so a
+ * retry neither creates a new version nor burns a version number, and the
+ * document keeps the version it had. The jobs of that version are closed
+ * first, so the worker can never ingest the same version twice.
+ */
+documentsRouter.post(
+  '/documents/:id/retry',
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const { userId, supabase } = auth(req)
+
+      // RLS decides whether the document exists for this user: the document
+      // of another user is simply not found.
+      const { data: document, error: documentError } = await supabase
+        .from('documents')
+        .select('id')
+        .eq('id', req.params.id)
+        .maybeSingle()
+
+      if (documentError) {
+        res.status(500).json({ error: 'could_not_load_document' })
+        return
+      }
+      if (!document) {
+        res.status(404).json({ error: 'not_found' })
+        return
+      }
+
+      const { data: versions } = await supabase
+        .from('document_versions')
+        .select('id, version_number, status, parse_model')
+        .eq('document_id', document.id)
+        .order('version_number', { ascending: false })
+        .limit(1)
+
+      const version = versions?.[0] as
+        | {
+            id: string
+            version_number: number
+            status: string
+            parse_model: string | null
+          }
+        | undefined
+
+      if (!version) {
+        res.status(404).json({ error: 'not_found' })
+        return
+      }
+      // Only a failed version can be retried — anything else is either
+      // running or already answerable.
+      if (version.status !== 'failed') {
+        res.status(409).json({ error: 'not_failed' })
+        return
+      }
+
+      // Close the older jobs of this version: one ingestion at a time.
+      const { error: closeError } = await supabase
+        .from('ingestion_jobs')
+        .update({
+          status: 'failed',
+          locked_at: null,
+          last_error: 'superseded by a manual retry',
+        })
+        .eq('version_id', version.id)
+        .in('status', ['queued', 'running'])
+
+      if (closeError) {
+        res.status(500).json({ error: 'could_not_close_job' })
+        return
+      }
+
+      const { error: resetError } = await supabase
+        .from('document_versions')
+        .update({ status: 'queued', progress: 0, error: null })
+        .eq('id', version.id)
+
+      if (resetError) {
+        res.status(500).json({ error: 'could_not_reset_version' })
+        return
+      }
+
+      const { error: jobError } = await supabase.from('ingestion_jobs').insert({
+        version_id: version.id,
+        user_id: userId,
+        status: 'queued',
+        parse_model: version.parse_model,
+      })
+
+      if (jobError) {
+        // The retry could not be queued: put the version back into the
+        // failed state, so the user can try again.
+        await supabase
+          .from('document_versions')
+          .update({
+            status: 'failed',
+            error: `could not queue the retry: ${jobError.message}`,
+          })
+          .eq('id', version.id)
+        res.status(500).json({ error: 'could_not_queue_ingestion' })
+        return
+      }
+
+      const { data: fresh, error: freshError } = await supabase
+        .from('documents')
+        .select(DOCUMENT_SELECT)
+        .eq('id', document.id)
+        .maybeSingle()
+
+      if (freshError || !fresh) {
+        res.status(500).json({ error: 'could_not_load_document' })
+        return
+      }
+
+      res.status(202).json(
+        documentResponseSchema.parse({
+          document: toDocumentSummary(fresh as DocumentWithVersions),
+        }),
+      )
+    } catch (err) {
+      next(err)
+    }
+  },
+)
+
 documentsRouter.get('/documents', requireAuth, async (req, res, next) => {
   try {
     const { supabase } = auth(req)
