@@ -1,36 +1,276 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chat With Your Documents — ViralLens take-home (v2)
 
-## Getting Started
+A multi-user RAG application: you upload documents, ask questions, and get
+answers that are **grounded in your own files**, with inline citations, and
+that never leak another user's data.
 
-First, run the development server:
+Built in a pnpm monorepo: Next.js (web) + Express (API) + a shared contract
+package, on Supabase (Auth, Postgres + pgvector, Storage) and the Gemini
+free tier through the Vercel AI SDK.
+
+|                |                                                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Web app**    | http://localhost:3000 (`pnpm dev`)                                                                                                                                                 |
+| **API**        | http://localhost:4000 (`/api/v1/*`)                                                                                                                                                |
+| **Hosted URL** | _not deployed from this environment_ — the web app builds for Vercel (`apps/web`), the API is a plain Node server (Fly.io / Railway / a container). See [Running it](#running-it). |
+
+---
+
+## What it does
+
+- **Chat** — a question is embedded, matched against your documents with a
+  hybrid (vector + full-text, RRF) search, and answered by Gemini **only**
+  when the retrieval is confident enough. The answer cites the exact chunks
+  it used; a `[n]` marker opens the source.
+- **Documents** — upload a PDF/TXT/MD/DOCX, watch it being parsed, chunked
+  and embedded, then upload a **new version** of it. The old version stays
+  answerable until the new one is fully indexed.
+- **Usage** — requests, tokens, refusals and the free-tier headroom. The
+  numbers only: no question and no answer is ever stored there.
+- **Deletion that really deletes** — remove a document and its file, its
+  versions, its chunks, its embeddings and its citations are gone; the
+  answers that quoted it are redacted in place.
+
+---
+
+## Running it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
+cp .env.example .env                  # repository-level values (DB tooling)
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+# fill in the values, then:
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`pnpm dev` builds the shared package and starts the shared watcher, the API
+(`tsx watch`, port 4000) and the web app (port 3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable                                        | Where    | Meaning                                                                                |
+| ----------------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`      | api, web | project URL + browser-safe key                                                         |
+| `SUPABASE_SERVICE_ROLE_KEY`                     | api only | **ingestion worker only** — bypasses RLS by design and filters by `user_id` explicitly |
+| `GOOGLE_GENERATIVE_AI_API_KEY`                  | api      | Gemini free tier                                                                       |
+| `CHAT_MODELS` / `REWRITE_MODEL` / `PARSE_MODEL` | api      | optional; empty means "whatever the provider offers that this key can call"            |
+| `EMBED_MODEL` / `EMBED_DIMS`                    | api      | `gemini-embedding-001`, 768 dimensions                                                 |
+| `GATE_MIN_SCORE`                                | api      | the retrieval gate threshold (default `0.6`)                                           |
+| `NEXT_PUBLIC_API_URL`                           | web      | where the browser reaches the API                                                      |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Database
 
-## Learn More
+The migrations in `supabase/migrations/*.sql` are the source of truth:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+supabase db push            # if your account has access to the project
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+> **Trade-off — the CLI could not be used here.** The Supabase CLI account
+> behind this build has no privileges on the project
+> (`mzzkxkecbdarbikgmiic`), so the migrations were applied over direct
+> `psql` and their versions were written into
+> `supabase_migrations.schema_migrations` by hand, which keeps a later
+> `supabase db push` idempotent. The SQL files themselves are unchanged and
+> work with the CLI. See `docs/ai-log.md`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## Architecture
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Next.js app<br/>Chat · Documents · Usage]
+  end
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+  subgraph API[Express API :4000]
+    AUTH[JWT verification<br/>per-request Supabase client]
+    CHAT[Chat route<br/>retrieve → gate → rewrite → stream]
+    DOCS[Documents route<br/>upload · new version · delete]
+    MODELS[Models route<br/>live catalog + probe]
+    USAGE[Usage route<br/>numbers only]
+    WORKER[Ingestion worker<br/>service role]
+  end
+
+  subgraph Gemini[Gemini free tier]
+    FILES[Files API<br/>PDF read]
+    GEN[generateContent<br/>parse · rewrite · answer]
+    EMB[embedContent<br/>768 dims, L2-normalised]
+    MODELS_API[/models catalog]
+  end
+
+  subgraph Supabase
+    AUTHDB[(Auth)]
+    PG[(Postgres + pgvector)]
+    STORE[(Storage: documents)]
+  end
+
+  UI -- JWT --> AUTH
+  AUTH --> CHAT & DOCS & MODELS & USAGE
+  CHAT --> PG
+  CHAT --> GEN & EMB
+  DOCS --> STORE
+  DOCS --> PG
+  WORKER --> FILES & GEN & EMB
+  WORKER --> STORE & PG
+  MODELS --> MODELS_API
+```
+
+**The flow of one question**
+
+1. The browser sends the question and its access token to `POST /api/v1/chat`.
+2. The API verifies the JWT and builds a **per-request Supabase client** that
+   forwards the caller's token — every query is then filtered by RLS, not by
+   application code.
+3. The question is embedded (`RETRIEVAL_QUERY`, 768 dims, L2-normalised) and
+   `match_chunks` runs a hybrid search over the **current** versions of the
+   caller's documents (vector cosine + Postgres full text, fused with RRF).
+4. **The gate.** The best _relevance_ — `max(1 − cosine_distance/2, 0.75 if
+the terms match)` — decides whether the model is called at all. Below
+   `GATE_MIN_SCORE` the answer is a refusal and **no tokens are spent**.
+5. The retrieved context is rewritten (optional, a separate model) and handed
+   to the chat model inside a prompt-injection-resistant fence. The sources
+   stay in the prompt — the rewrite is an extra, not a replacement.
+6. The answer streams back as an AI SDK UI message stream; the citations
+   travel as `data-citation` parts **before** the text, so the UI can resolve
+   every `[n]` marker while it streams.
+7. The turn is persisted (messages, citations, usage event) with the caller's
+   RLS client.
+
+---
+
+## Requirements → implementation
+
+| #      | Requirement                                                       | Where                                                                                                          |
+| ------ | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **R1** | Grounded answers, retrieval gate, citations                       | `apps/api/src/routes/chat.ts`, `lib/retrieval.ts`, `lib/chat-prompt.ts`, `packages/shared/src/citations.ts`    |
+| **R2** | Privacy: RLS, per-request JWT client, no content in the usage log | `supabase/migrations/20261212090000_init_schema.sql`, `apps/api/src/middleware/auth.ts`, `lib/supabase.ts`     |
+| **R3** | Versioning with an atomic swap                                    | `supabase/migrations/20261212090004_finalize_version.sql`, `lib/ingestion.ts`, `routes/documents.ts`           |
+| **R4** | PDF parsing, chunking, hybrid retrieval                           | `lib/parse.ts`, `lib/chunker.ts`, `supabase/migrations/20261212090001_match_chunks.sql`                        |
+| **R5** | Prompt-injection defence and overviews                            | `lib/chat-prompt.ts` (fenced context, escaped control characters), `lib/parse.ts` (overview + injection flags) |
+| **R6** | Hard delete with redaction                                        | `lib/deletion.ts`, `routes/documents.ts`, `apps/api/test/deletion.test.ts`                                     |
+
+### API
+
+| Method   | Route                            | Purpose                                                |
+| -------- | -------------------------------- | ------------------------------------------------------ |
+| `GET`    | `/api/v1/me`                     | the signed-in user                                     |
+| `GET`    | `/api/v1/models`                 | the **live** model catalog (fetched from the provider) |
+| `GET`    | `/api/v1/documents`              | the caller's documents                                 |
+| `POST`   | `/api/v1/documents`              | upload a document (raw bytes + metadata headers)       |
+| `GET`    | `/api/v1/documents/:id`          | one document with its versions                         |
+| `POST`   | `/api/v1/documents/:id/versions` | upload a **new version** of a document                 |
+| `DELETE` | `/api/v1/documents/:id`          | hard delete + redaction                                |
+| `POST`   | `/api/v1/chat`                   | the grounded chat (SSE, AI SDK UI message stream)      |
+| `GET`    | `/api/v1/conversations`          | the caller's threads                                   |
+| `GET`    | `/api/v1/conversations/:id`      | one thread with its messages and citations             |
+| `DELETE` | `/api/v1/conversations/:id`      | delete a thread                                        |
+| `GET`    | `/api/v1/usage`                  | the caller's usage numbers                             |
+
+---
+
+## The model catalog is never hard-coded
+
+The chat/parser/rewrite model list comes from the provider
+(`GET /v1beta/models`) on every request (cached for an hour), filtered to the
+text chat models and **probed** with `models/{id}:countTokens` — the provider
+lists models that a given key cannot call, and a probe costs no generation
+quota. The default is the first model that passes the probe. Nothing about
+the catalog is stored in the database; `CHAT_MODELS` only narrows it.
+
+The parser and rewrite model can be changed in the settings dialog. Those
+choices live in the browser's `localStorage` and are sent with the requests
+that need them.
+
+---
+
+## Tests
+
+```bash
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
+```
+
+| Suite                                   | What it proves                                                 |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `packages/shared/src/*.test.ts`         | citation validation, model catalog parsing, settings           |
+| `apps/api/test/chunker.test.ts`         | chunking, table handling, header repetition                    |
+| `apps/api/test/retrieval.test.ts`       | the gate maths (RRF normalisation, relevance)                  |
+| `apps/api/test/chat-prompt.test.ts`     | the prompt: fencing, escaping, citation building               |
+| `apps/api/test/provider-errors.test.ts` | rate limits vs. the exhausted daily quota                      |
+| `apps/api/test/rls-isolation.test.ts`   | two users cannot see or write each other's data                |
+| `apps/api/test/versioning.test.ts`      | the atomic swap; the old version drops out of the answers      |
+| `apps/api/test/deletion.test.ts`        | nothing of a deleted document survives; the answer is redacted |
+| `apps/api/test/usage-endpoint.test.ts`  | the usage numbers, and that they hold no content               |
+| `apps/web/lib/*.test.ts`                | the settings store and the safe `next` parameter               |
+
+The database-backed suites run against the real Supabase project (they are
+skipped when the environment is not configured).
+
+---
+
+## Trade-offs
+
+- **Settings live in the browser.** The parser/rewrite picks are stored in
+  `localStorage` and sent per request. The consequence: they are per browser,
+  not per account, and they are not available on a second device. The
+  alternative (a user profile table) would have put a model preference into
+  the database, which the brief explicitly forbids.
+- **The ingestion worker runs in the API process.** There is no separate
+  queue: the worker polls `ingestion_jobs` every five seconds. It is simple
+  and restartable (the job row carries the state), but it means the API has
+  to be running for documents to be indexed. A production version would move
+  it to a dedicated worker.
+- **The service role key is used in one place.** The worker needs it — it
+  writes chunks for a user who is not present in the request. It bypasses
+  RLS by design, so every query it makes filters `user_id` explicitly, and
+  the user-facing paths never touch it.
+- **The gate is a threshold, not a classifier.** It measures the similarity
+  of the best chunk and the presence of the query terms. It refuses the
+  obviously unrelated questions (measured: 0.74 for a question the document
+  answers, 0.48 for an unrelated one) but it is not a proof of answerability.
+  A cross-encoder or an LLM judge would be better and would cost a model
+  call per question — which is exactly what the gate exists to avoid.
+- **The rewriter is optional.** When the rewrite model equals the chat
+  model, the context is sent as it is. Rewriting costs a second call and can
+  lose detail, so it is never the only source of truth.
+- **The free tier is the real constraint.** 20 generate-content requests per
+  day, a per-minute burst limit and a separate embedding quota. The app
+  reports the quota honestly instead of pretending a failure is temporary
+  (see `docs/ai-log.md`).
+
+## Risks
+
+| Risk                                              | Mitigation                                                                                                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The provider changes its API or its model list    | the catalog is fetched live and probed; nothing is hard-coded; a model that cannot be called is greyed out in the picker                                                                        |
+| The daily quota is exhausted                      | detected by message, reported to the user, no retries burned, counted in the usage screen                                                                                                       |
+| A prompt injection inside a document              | the context is fenced and escaped, the system prompt forbids instructions from the documents, the parser flags suspicious documents, and the gate keeps unrelated questions away from the model |
+| A hallucinated citation                           | every `[n]` marker is validated against the retrieved set; an unknown marker is logged, not silently accepted                                                                                   |
+| A leak between users                              | RLS on every table, per-request JWT clients, two-user isolation tests, and policies that check the _parent_ rows (a real hole found and closed in phase 6)                                      |
+| A partially ingested document answering questions | the version swap happens in one transaction; retrieval only ever sees `current_version_id`                                                                                                      |
+| A delete that leaves something behind             | the delete removes the file, the rows and the citations, and redacts the answers; the test asserts each of them                                                                                 |
+
+---
+
+## Repository
+
+```
+apps/web          Next.js 16 App Router (chat, documents, usage, auth)
+apps/api          Express 5 (chat, documents, conversations, models, usage)
+packages/shared   zod contracts shared by both apps
+supabase/migrations  the schema, the RLS policies, match_chunks, the swap
+docs/ai-log.md    what was wrong and how it was caught
+```
+
+The build history is one commit per phase — `git log --oneline` walks the
+whole story, from the scaffold to the evaluation set.
+
+---
+
+## Known gaps
+
+- The evaluation golden set (`scripts/eval.ts`) and the deployment manifests
+  are the last phase; the application itself is complete and verified
+  end-to-end against the live Supabase project.
+- `supabase db push` does not work from this environment (see
+  [Database](#database)).

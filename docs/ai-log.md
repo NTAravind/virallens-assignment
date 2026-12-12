@@ -373,3 +373,97 @@ The gate refuses _without_ calling the model, so the refusal is written into
 the stream by the API (same protocol as a model answer) and stored like one.
 The usage event records `status: 'refused'`, which is what the Usage screen
 will show: an answer that was refused is not billed as an answer.
+
+## Phase 7 — versioning, deletion and usage
+
+### The free tier's daily quota is a hard wall, not a hiccup
+
+**Assumption:** a 429 means "slow down and retry" — the ingestion retries
+with backoff and the chat reports a temporary error.
+**Reality:** the free tier allows **20 generate-content requests per day**
+(`generate_content_free_tier_requests`). The live run of the versioning flow
+hit that wall: the first upload failed in the parser, the second upload
+succeeded (the Files API and the embedding endpoint have their own quotas),
+but the model call answered with
+
+```
+Quota exceeded for metric: generativelanguage.googleapis.com/
+generate_content_free_tier_requests, limit: 20 …
+Generate content requests per day limit exceeded on Free Tier.
+Please retry in 21h38m6s.
+```
+
+Retrying would have burned the three attempts and still failed — the wall
+lasts until the next day.
+**How caught:** the live end-to-end run (the second answer came back with a
+citation but without any text) and the provider log line in the API output.
+**Fix:** `isDailyQuotaExceeded()` recognises the daily quota by its message
+(the status code is 429 for both cases) and the ingestion stops immediately
+with a clear error instead of retrying. The chat route reports it honestly
+("the free tier’s daily quota is used up — no answer was generated"), records
+a usage event with `status: 'rate_limited'`, and stores no answer. A quota
+error is now visible instead of silent.
+
+### The AI SDK hides the status code in the cause chain
+
+`isRateLimited(error)` read `error.statusCode` — but the AI SDK wraps the
+provider error in its own retry error (`Failed after 3 attempts. Last error:
+…`), and the wrapper has no `statusCode`. The outer error was therefore never
+recognised as a rate limit.
+**How caught:** while fixing the quota handling above, the 429 was classified
+as a generic error.
+**Fix:** `lib/provider-errors.ts` walks the `cause` chain (max depth 5) for
+the status code and for the messages; `isRateLimited` and
+`isDailyQuotaExceeded` use it. The unit tests cover the wrapped error, the
+burst-limit message and the daily-quota message.
+
+### The first deletion test deleted the wrong thing
+
+The R6 test deleted the document **directly through PostgREST** and then
+asserted that the answer had been redacted — but the redaction lives in the
+API route, so the assertion failed (`expected false to be true`).
+**How caught:** the failing assertion.
+**Fix:** the test now drives the real HTTP endpoint
+(`DELETE /api/v1/documents/:id`), which is what a user does. The test also
+gains the checks the first version lacked: 401 without a token, 404 for a
+document that is already gone, and the exact counts of the redacted messages
+and the removed files.
+
+### A delete that finds no citations is not a broken delete
+
+The live run reported `redactedMessages: 0` — the answer had never been
+persisted (the model call failed because of the quota), so there was nothing
+to redact. The first instinct was "the redaction is broken"; it was not.
+**How caught:** reading the stream of the live run: the answer had a citation
+but no text, and therefore no stored message.
+**Lesson:** a deletion is only as complete as the data that existed. The
+counts in the response (`redactedMessages`, `removedFiles`) are part of the
+contract for exactly this reason — they make the difference visible.
+
+### A failed re-upload was invisible in the UI
+
+`pickVersion()` returned the **current** version, so uploading a new file
+that failed to parse left the document card showing the old version: the
+user saw no change and no error.
+**How caught:** the live run — the second upload showed "ready" while the
+first version had failed, and the card showed the old file.
+**Fix:** the newest version wins the card when it is newer than the current
+one — pending _and_ failed versions are shown with their progress and their
+error. The **current** version stays answerable until the atomic swap, so a
+failed upload never takes the document offline.
+
+### The sources panel showed up without an answer
+
+When the model call fails, the citations have already been streamed (they
+have to come _before_ the text), but no text arrives. The UI rendered a
+sources panel under an empty bubble.
+**How caught:** the live run — a citation and a source panel, but no answer.
+**Fix:** the sources are only rendered when the message has text.
+
+### The usage table must not be able to hold content (R2)
+
+The usage events are the only aggregate the app stores, so they must never
+grow a column that could hold a prompt or an answer.
+**How caught:** by design — the test asserts that the row has no `prompt`,
+`content`, `text` or `answer` column, and the endpoint only ever selects
+`kind, model_id, input_tokens, output_tokens, status, created_at`.
