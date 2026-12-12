@@ -207,6 +207,51 @@ describe.skipIf(!configured)('R2: cross-user isolation', () => {
     expect(error).not.toBeNull()
   })
 
+  it('keeps conversations and their messages private (phase 6)', async () => {
+    const { data: conversation, error } = await ctx.a
+      .from('conversations')
+      .insert({ user_id: ctx.userIdA, title: 'A private chat' })
+      .select('id')
+      .single()
+    if (error || !conversation) throw new Error(`conversation insert failed`)
+
+    await ctx.a.from('messages').insert({
+      conversation_id: conversation.id,
+      user_id: ctx.userIdA,
+      role: 'user',
+      parts: [{ type: 'text', text: 'secret question' }],
+    })
+
+    // The owner sees the thread.
+    const own = await ctx.a
+      .from('messages')
+      .select('parts')
+      .eq('conversation_id', conversation.id)
+    expect(own.data).toHaveLength(1)
+
+    // Another user sees neither the thread nor its messages.
+    const asB = await ctx.b
+      .from('conversations')
+      .select('id')
+      .eq('id', conversation.id)
+    expect(asB.data).toEqual([])
+
+    const messagesAsB = await ctx.b
+      .from('messages')
+      .select('id')
+      .eq('conversation_id', conversation.id)
+    expect(messagesAsB.data).toEqual([])
+
+    // And another user cannot attach a message to the thread.
+    const forged = await ctx.b.from('messages').insert({
+      conversation_id: conversation.id,
+      user_id: ctx.userIdB,
+      role: 'user',
+      parts: [{ type: 'text', text: 'intrusion' }],
+    })
+    expect(forged.error).not.toBeNull()
+  })
+
   it('storage: B cannot read A’s object and A cannot write into B’s folder', async () => {
     const objectPath = `${ctx.userIdA}/${ctx.documentIdA}/1.pdf`
 
